@@ -30,6 +30,7 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 * support VPN wireguard
 * support global time zone
 * support PCF85063 RTC on the PMU I2C bus (NAWS4) to keep time between power cycles; the RTC is loaded at boot and updated from NTP/GPS
+* support IP5306 PMU over I2C (aprs-lora-ht); the light-load auto shutdown is disabled at boot so the board keeps running at low current
 * support web service auth login
 * support BLUETOOTH SPP/BLE
 * support PPPoS (PPP Over Serial GSM network)

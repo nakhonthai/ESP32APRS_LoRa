@@ -54,6 +54,10 @@
 #include "pcf85063.h"
 #endif
 
+#ifdef IP5306
+#include "ip5306.h"
+#endif
+
 #include <rom/spi_flash.h>
 #include "FS.h"
 #include <LITTLEFS.h>
@@ -4877,6 +4881,30 @@ void setup()
         saveConfiguration("/default.cfg", config);
     }
 
+    // I2C0 is the board bus shared by the OLED and the IP5306 PMU. Start it as
+    // soon as the pins are known so both devices use the same bus instance.
+#ifdef IP5306
+    // The IP5306 is wired to I2C0, so the bus has to be enabled
+    config.i2c_enable = true;
+#endif
+#ifdef OLED
+    if (config.oled_enable)
+    {
+        config.i2c_enable = true; // OLED cannot work without I2C0
+    }
+#endif
+    if (config.i2c_enable)
+    {
+        Wire.begin(config.i2c_sda_pin, config.i2c_sck_pin, config.i2c_freq);
+    }
+
+#ifdef IP5306
+    // Writing SYS_CTL0 bit1 keeps the boost output enabled, so the IP5306 does
+    // not cut the power when the board current drops below the light-load
+    // shutdown threshold.
+    ip5306Begin(Wire);
+#endif
+
     Sleep_Activate = config.pwr_sleep_activate;
     PowerOn();
 
@@ -5075,11 +5103,11 @@ void setup()
     {
 #ifdef OLED
 
-        config.i2c_enable = true;
+        // I2C0 was started right after the configuration was loaded so the
+        // OLED and the IP5306 PMU share the same bus.
         // pinMode(OLED_RESET,OUTPUT);
         // digitalWrite(OLED_RESET,HIGH);
         // delay(300);
-        Wire.begin(config.i2c_sda_pin, config.i2c_sck_pin, config.i2c_freq);
 
 // by default, we'll generate the high voltage from the 3.3v line internally! (neat!)
 #ifdef SH1106
@@ -5205,10 +5233,6 @@ void setup()
         display.setTextColor(WHITE);
 #else
 #ifdef ST7735_160x80
-        if (config.i2c_enable)
-        {
-            Wire.begin(config.i2c_sda_pin, config.i2c_sck_pin, config.i2c_freq);
-        }
         TFT_SPI.begin(ST7735_SCLK_Pin, -1, ST7735_MOSI_Pin, ST7735_CS_Pin);
         TFT_SPI.setFrequency(40000000);
         ledcAttach(ST7735_LED_K_Pin, 10000, 8);
