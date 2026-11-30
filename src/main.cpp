@@ -4462,6 +4462,11 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch)
 
 bool pkgTxSend()
 {
+    // Time slot between consecutive RF transmissions (config.tx_timeslot, default 2000 ms)
+    static unsigned long lastRfTxTime = 0;
+#ifdef RF2
+    static unsigned long lastRf2TxTime = 0;
+#endif
 //   if (getReceive())
 //     return false;
 #ifdef BOARD_HAS_PSRAM
@@ -4530,31 +4535,37 @@ bool pkgTxSend()
                     {
                         if (config.rf_en)
                         {
-                            char *info = (char *)calloc(txQueue[i].length + 1, sizeof(char));
-                            if (info)
+                            // Keep the TX time slot between consecutive RF frames and do
+                            // not overwrite a frame that the poll task is still sending.
+                            if (((millis() - lastRfTxTime) >= (unsigned long)config.tx_timeslot) && !ax25_stateTx)
                             {
-                                memset(info, 0, txQueue[i].length + 1);
-                                memcpy(info, txQueue[i].Info, txQueue[i].length);
-                                psramBusy = false;
-                                // digitalWrite(config.rf_pwr_gpio, config.rf_power); // RF Power
-                                status.txCount++;
-                                log_d("TX->RF: %s", txQueue[i].Info);
-                                // APRS_sendTNC2Pkt("<\xff\x01"+String(info)); // Send packet to RF
-                                APRS_sendTNC2Pkt((uint8_t *)info, txQueue[i].length);
-                                // igateTLM.TX++;
-
-                                if (config.trk_en)
+                                char *info = (char *)calloc(txQueue[i].length + 1, sizeof(char));
+                                if (info)
                                 {
-                                    timeSleep = millis() + 5000;
-                                    // Sleep_Activate &= ~ACTIVATE_TRACKER;
-                                }
+                                    memset(info, 0, txQueue[i].length + 1);
+                                    memcpy(info, txQueue[i].Info, txQueue[i].length);
+                                    psramBusy = false;
+                                    // digitalWrite(config.rf_pwr_gpio, config.rf_power); // RF Power
+                                    status.txCount++;
+                                    log_d("TX->RF: %s", txQueue[i].Info);
+                                    // APRS_sendTNC2Pkt("<\xff\x01"+String(info)); // Send packet to RF
+                                    APRS_sendTNC2Pkt((uint8_t *)info, txQueue[i].length);
+                                    // igateTLM.TX++;
 
-                                // digitalWrite(config.rf_pwr_gpio, 0); // set RF Power Low
-                                free(info);
-                                txQueue[i].Channel &= ~RF_CHANNEL;
-                                // if (txQueue[i].Channel & INET_CHANNEL)
-                                // {
-                                // }
+                                    if (config.trk_en)
+                                    {
+                                        timeSleep = millis() + 5000;
+                                        // Sleep_Activate &= ~ACTIVATE_TRACKER;
+                                    }
+
+                                    // digitalWrite(config.rf_pwr_gpio, 0); // set RF Power Low
+                                    free(info);
+                                    txQueue[i].Channel &= ~RF_CHANNEL;
+                                    lastRfTxTime = millis();
+                                    // if (txQueue[i].Channel & INET_CHANNEL)
+                                    // {
+                                    // }
+                                }
                             }
                         }
                     }
@@ -4565,17 +4576,23 @@ bool pkgTxSend()
                 {
                     if (config.rf1_en && (config.rf1_mode != RF_MODE_AIS))
                     {
-                        char *info = (char *)calloc(txQueue[i].length + 1, sizeof(char));
-                        if (info)
+                        // Keep the TX time slot between consecutive RF2 frames and
+                        // wait until the poll task has finished the previous one.
+                        if (((millis() - lastRf2TxTime) >= (unsigned long)config.tx_timeslot) && !APRS_rf2TxBusy())
                         {
-                            memset(info, 0, txQueue[i].length + 1);
-                            memcpy(info, txQueue[i].Info, txQueue[i].length);
-                            psramBusy = false;
-                            status.txCount++;
-                            log_d("TX->RF2: %s", txQueue[i].Info);
-                            APRS_sendTNC2Pkt2((uint8_t *)info, txQueue[i].length);
-                            free(info);
-                            txQueue[i].Channel &= ~RF2_CHANNEL;
+                            char *info = (char *)calloc(txQueue[i].length + 1, sizeof(char));
+                            if (info)
+                            {
+                                memset(info, 0, txQueue[i].length + 1);
+                                memcpy(info, txQueue[i].Info, txQueue[i].length);
+                                psramBusy = false;
+                                status.txCount++;
+                                log_d("TX->RF2: %s", txQueue[i].Info);
+                                APRS_sendTNC2Pkt2((uint8_t *)info, txQueue[i].length);
+                                free(info);
+                                txQueue[i].Channel &= ~RF2_CHANNEL;
+                                lastRf2TxTime = millis();
+                            }
                         }
                     }
                     else

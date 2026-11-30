@@ -2450,6 +2450,17 @@ void handle_radio(AsyncWebServerRequest *request)
 					}
 				}
 			}
+
+			if (request->argName(i) == "tx_timeslot")
+			{
+				if (request->arg(i) != "")
+				{
+					if (isValidNumber(request->arg(i)))
+					{
+						config.tx_timeslot = request->arg(i).toInt();
+					}
+				}
+			}
 		}
 		// config.noise=noiseEn;
 		// config.agc=agcEn;
@@ -3015,6 +3026,12 @@ void handle_radio(AsyncWebServerRequest *request)
 		if (config.rf_ax25)
 			radioEnFlag = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"ax25En\" id=\"ax25En\" value=\"OK\" " + radioEnFlag + "><span class=\"slider round\"></span></label>  <i>*Not applicable to LoRa_APRS projects by richonguzman/CA2RXU. </i></td>\n";
+		html += "</tr>\n";
+		html +=
+		"<tr>\n"
+		"<td align=\"right\"><b>TX Time Slot:</b></td>\n"
+		"<td style=\"text-align: left;\"><input type=\"number\" id=\"tx_timeslot\" name=\"tx_timeslot\" min=\"0\" max=\"60000\"\n";
+		html += "step=\"100\" value=\"" + String(config.tx_timeslot) + "\" /> mS <i>*Delay between consecutive RF transmissions.</i></td>\n";
 		html += "</tr>\n";
 
 		// LoRa Group

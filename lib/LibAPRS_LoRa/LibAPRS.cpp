@@ -187,6 +187,12 @@ static bool tx2IsPending(void)
     }
     return pending;
 }
+
+// True while a frame is queued or on air on the second radio.
+bool APRS_rf2TxBusy(void)
+{
+    return rf2TxActive || tx2IsPending();
+}
 #endif
 
 // CAD (Channel Activity Detection) listen-before-talk settings
