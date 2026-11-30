@@ -44,10 +44,6 @@
 
 #include "handleATCommand.h"
 
-// #include <EEPROM.h>
-
-// #include "IP5306_I2C.h"
-
 #include "sensor.h"
 
 #ifdef PCF85063
