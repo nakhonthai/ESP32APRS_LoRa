@@ -167,6 +167,8 @@ AT Command Reference Guide for ESP32 APRS LoRa Firmware
 | AT+RF_ENCODING= | `AT+RF_ENCODING=<value>` | value: type | Set Encoding | `AT+RF_ENCODING=0` | `OK` |
 | AT+RF_RX_BOOST? | `AT+RF_RX_BOOST?` | None | Get RX Boost | `AT+RF_RX_BOOST?` | `1` or `0` |
 | AT+RF_RX_BOOST= | `AT+RF_RX_BOOST=<0\|1>` | 0/1: disable/enable | Enable/disable RX Boost | `AT+RF_RX_BOOST=1` | `OK` |
+| AT+RF_CAD? | `AT+RF_CAD?` | None | Get CAD status | `AT+RF_CAD?` | `1` or `0` |
+| AT+RF_CAD= | `AT+RF_CAD=<0\|1>` | 0/1: disable/enable | Enable/disable channel activity detection before TX (LoRa) | `AT+RF_CAD=1` | `OK` |
 
 ### RF GPIO Pins
 
@@ -201,7 +203,7 @@ AT Command Reference Guide for ESP32 APRS LoRa Firmware
 | AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | None | Get NSS Active | `AT+RF_NSS_ACTIVE?` | `1` or `0` |
 | AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | Set NSS Active | `AT+RF_NSS_ACTIVE=1` | `OK` |
 
-> **Note:** RF1 commands (e.g., `AT+RF1_FREQ`, `AT+RF1_GPIO`) are for RF channel 2 (if available)
+> **Note:** RF1 commands (e.g., `AT+RF1_FREQ`, `AT+RF1_GPIO`, `AT+RF1_CAD`) are for RF channel 2 (if available)
 
 ---
 

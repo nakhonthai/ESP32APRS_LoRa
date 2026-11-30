@@ -165,6 +165,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["rfShaping"] = config.rf_shaping;
         doc["rfEncoding"] = config.rf_encoding;
         doc["rfRxBoost"] = config.rf_rx_boost;
+        doc["rfCAD"] = config.rf_cad;
 #ifdef RF2
         doc["rf1Enable"] = config.rf1_en;
         doc["rf1Type"] = config.rf1_type;
@@ -183,6 +184,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["rf1Shaping"] = config.rf1_shaping;
         doc["rf1Encoding"] = config.rf1_encoding;
         doc["rf1RxBoost"] = config.rf1_rx_boost;
+        doc["rf1CAD"] = config.rf1_cad;
 #endif
 
         // IGate group
@@ -746,6 +748,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf_shaping = doc["rfShaping"];
         config.rf_encoding = doc["rfEncoding"];
         config.rf_rx_boost = doc["rfRxBoost"];
+        config.rf_cad = doc["rfCAD"] | true;
 
 #ifdef RF2
         config.rf1_en = doc["rf1Enable"];
@@ -765,6 +768,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf1_shaping = doc["rf1Shaping"];
         config.rf1_encoding = doc["rf1Encoding"];
         config.rf1_rx_boost = doc["rf1RxBoost"];
+        config.rf1_cad = doc["rf1CAD"] | true;
 #endif
 
         // IGate group

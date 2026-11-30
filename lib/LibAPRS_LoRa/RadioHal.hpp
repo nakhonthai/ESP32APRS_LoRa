@@ -36,6 +36,7 @@ public:
   virtual int16_t setCurrentLimit(float currentLimit) = 0;
   virtual int16_t setOutputPower(int8_t power) = 0;
   virtual int16_t setRxBoostedGainMode(bool rxbgm) = 0;
+  virtual int16_t scanChannel() = 0;
 };
 
 
@@ -96,6 +97,11 @@ public:
   // {
   //   radio->setFifoEmptyAction(func);
   // }
+
+  int16_t scanChannel()
+  {
+    return radio->scanChannel();
+  }
 
   int16_t sleep()
   {

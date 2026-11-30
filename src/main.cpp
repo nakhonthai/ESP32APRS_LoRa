@@ -2463,6 +2463,10 @@ void defaultConfig()
     config.rf_shaping = 0x02;  // RADIOLIB_SHAPING_0_5;
     config.rf_encoding = 0x00; // RADIOLIB_ENCODING_NRZ;
     config.rf_rx_boost = true;
+    config.rf_cad = true;
+#ifdef RF2
+    config.rf1_cad = true;
+#endif
 
 #ifdef NAWS4
     config.rf_en = true;
@@ -2501,6 +2505,7 @@ void defaultConfig()
     config.rf1_shaping = 0x02;  // RADIOLIB_SHAPING_0_5;
     config.rf1_encoding = 0x00; // RADIOLIB_ENCODING_NRZ;
     config.rf1_rx_boost = false;
+    config.rf1_cad = true;
 
 #endif
 

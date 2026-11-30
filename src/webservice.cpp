@@ -2261,11 +2261,13 @@ void handle_radio(AsyncWebServerRequest *request)
 	bool radioEnable = false;
 	bool ax25Enable = false;
 	bool rxBoost = false;
+	bool cadEnable = false;
 
 #ifdef RF2
 	bool radioEnable1 = false;
 	bool ax25Enable1 = false;
 	bool rxBoost1 = false;
+	bool cadEnable1 = false;
 #endif
 	if (request->hasArg("commitRadio"))
 	{
@@ -2293,6 +2295,17 @@ void handle_radio(AsyncWebServerRequest *request)
 					if (String(request->arg(i)) == "OK")
 					{
 						rxBoost = true;
+					}
+				}
+			}
+
+			if (request->argName(i) == "cad")
+			{
+				if (request->arg(i) != "")
+				{
+					if (String(request->arg(i)) == "OK")
+					{
+						cadEnable = true;
 					}
 				}
 			}
@@ -2443,6 +2456,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		config.rf_en = radioEnable;
 		config.rf_ax25 = ax25Enable;
 		config.rf_rx_boost = rxBoost;
+		config.rf_cad = cadEnable;
 
 		String html = "OK";
 		if (APRS_init(&config))
@@ -2479,6 +2493,17 @@ void handle_radio(AsyncWebServerRequest *request)
 					if (String(request->arg(i)) == "OK")
 					{
 						rxBoost1 = true;
+					}
+				}
+			}
+
+			if (request->argName(i) == "cad1")
+			{
+				if (request->arg(i) != "")
+				{
+					if (String(request->arg(i)) == "OK")
+					{
+						cadEnable1 = true;
 					}
 				}
 			}
@@ -2627,6 +2652,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		config.rf1_en = radioEnable1;
 		config.rf1_ax25 = ax25Enable1;
 		config.rf1_rx_boost = rxBoost1;
+		config.rf1_cad = cadEnable1;
 		String html = "";
 		if (APRS_init2(&config))
 		{
@@ -2928,6 +2954,14 @@ void handle_radio(AsyncWebServerRequest *request)
 		html +=
 		"</tr>\n"
 		"<tr>\n"
+		"<td align=\"right\"><b>CAD:</b></td>\n";
+		String cadEnFlag = "";
+		if (config.rf_cad)
+			cadEnFlag = "checked";
+		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"cad\" value=\"OK\" " + cadEnFlag + "><span class=\"slider round\"></span></label> *<i>Channel activity detection before TX (LoRa mode only).</i></td>\n";
+		html +=
+		"</tr>\n"
+		"<tr>\n"
 		"<td align=\"right\"><b>Preamble Length:</b></td>\n"
 		"<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_pream\" name=\"rf_pream\" min=\"0\" max=\"255\"\n";
 		html += "step=\"1\" value=\"" + String(config.rf_preamable) + "\" /></td>\n";
@@ -3218,6 +3252,14 @@ void handle_radio(AsyncWebServerRequest *request)
 		if (config.rf1_rx_boost)
 			boostEnFlag1 = "checked";
 		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"rxBoost1\" value=\"OK\" " + boostEnFlag1 + "><span class=\"slider round\"></span></label></td>\n";
+		html +=
+		"</tr>\n"
+		"<tr>\n"
+		"<td align=\"right\"><b>CAD:</b></td>\n";
+		String cadEnFlag1 = "";
+		if (config.rf1_cad)
+			cadEnFlag1 = "checked";
+		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"cad1\" value=\"OK\" " + cadEnFlag1 + "><span class=\"slider round\"></span></label></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"

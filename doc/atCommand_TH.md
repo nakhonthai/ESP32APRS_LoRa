@@ -167,6 +167,8 @@
 | AT+RF_ENCODING= | `AT+RF_ENCODING=<ค่า>` | ค่า: ประเภท | ตั้ง Encoding | `AT+RF_ENCODING=0` | `OK` |
 | AT+RF_RX_BOOST? | `AT+RF_RX_BOOST?` | ไม่มี | อ่าน RX Boost | `AT+RF_RX_BOOST?` | `1` หรือ `0` |
 | AT+RF_RX_BOOST= | `AT+RF_RX_BOOST=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด RX Boost | `AT+RF_RX_BOOST=1` | `OK` |
+| AT+RF_CAD? | `AT+RF_CAD?` | ไม่มี | อ่านสถานะ CAD | `AT+RF_CAD?` | `1` หรือ `0` |
+| AT+RF_CAD= | `AT+RF_CAD=<0\|1>` | 0/1: ปิด/เปิด | เปิด/ปิด Channel Activity Detection ก่อนส่ง (LoRa) | `AT+RF_CAD=1` | `OK` |
 
 ### RF GPIO Pins
 
@@ -201,7 +203,7 @@
 | AT+RF_NSS_ACTIVE? | `AT+RF_NSS_ACTIVE?` | ไม่มี | อ่าน NSS Active | `AT+RF_NSS_ACTIVE?` | `1` หรือ `0` |
 | AT+RF_NSS_ACTIVE= | `AT+RF_NSS_ACTIVE=<0\|1>` | 0/1: Low/High | ตั้ง NSS Active | `AT+RF_NSS_ACTIVE=1` | `OK` |
 
-> **หมายเหตุ:** คำสั่ง RF1 (เช่น `AT+RF1_FREQ`, `AT+RF1_GPIO`) ใช้สำหรับ RF ช่องที่ 2 (ถ้ามี)
+> **หมายเหตุ:** คำสั่ง RF1 (เช่น `AT+RF1_FREQ`, `AT+RF1_GPIO`, `AT+RF1_CAD`) ใช้สำหรับ RF ช่องที่ 2 (ถ้ามี)
 
 ---
 

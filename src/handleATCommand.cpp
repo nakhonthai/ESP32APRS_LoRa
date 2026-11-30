@@ -660,6 +660,19 @@ String handleATCommand(String cmd)
         return "OK";
     }
 
+    if (cmd == "AT+RF_CAD?")
+        return String(config.rf_cad ? "1" : "0");
+    else if (cmd == "AT+RF_CAD=1")
+    {
+        config.rf_cad = true;
+        return "OK";
+    }
+    else if (cmd == "AT+RF_CAD=0")
+    {
+        config.rf_cad = false;
+        return "OK";
+    }
+
 #ifdef RF2
     if (cmd == "AT+RF1_EN?")
         return String(config.rf1_en ? "1" : "0");
@@ -809,6 +822,19 @@ String handleATCommand(String cmd)
     else if (cmd == "AT+RF1_RX_BOOST=0")
     {
         config.rf1_rx_boost = false;
+        return "OK";
+    }
+
+    if (cmd == "AT+RF1_CAD?")
+        return String(config.rf1_cad ? "1" : "0");
+    else if (cmd == "AT+RF1_CAD=1")
+    {
+        config.rf1_cad = true;
+        return "OK";
+    }
+    else if (cmd == "AT+RF1_CAD=0")
+    {
+        config.rf1_cad = false;
         return "OK";
     }
 

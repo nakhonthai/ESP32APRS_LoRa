@@ -128,6 +128,7 @@ typedef struct Config_Struct
 	uint8_t rf_shaping;
 	uint8_t rf_encoding;
 	bool rf_rx_boost;
+	bool rf_cad;
 
 #ifdef RF2
 	bool rf1_en;
@@ -147,6 +148,7 @@ typedef struct Config_Struct
 	uint8_t rf1_shaping;
 	uint8_t rf1_encoding;
 	bool rf1_rx_boost;
+	bool rf1_cad;
 
 	// TX channel selection for the second radio (RF2)
 	bool igate_loc2rf2;
