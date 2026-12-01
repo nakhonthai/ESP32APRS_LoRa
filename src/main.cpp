@@ -2457,6 +2457,7 @@ void defaultConfig()
     config.rf_pa = 0;
     config.rf_preamable = 8;
     config.rf_lna = 1;
+    config.rf_lna_ext = 0;
     config.rf_mode = 1;
     config.rf_ax25 = true;
     config.rf_br = 9.7;
@@ -2467,6 +2468,7 @@ void defaultConfig()
     config.rf_cad = true;
 #ifdef RF2
     config.rf1_cad = true;
+    config.rf1_lna_ext = 0;
 #endif
 
 #ifdef NAWS4
@@ -10588,10 +10590,10 @@ uint8_t wifiModeEffective()
 String txPowerText(int powerDbm, int paDbm)
 {
     float mw = pow(10.0, (powerDbm + paDbm) / 10.0);
-    if (mw > 1000.0f)
-        return String(mw / 1000.0f, 2) + " W";
+    if (mw >= 1000.0f)
+        return String(mw / 1000.0f, 2) + "W";
     int dec = (mw < 10.0f) ? 2 : ((mw < 100.0f) ? 1 : 0);
-    return String(mw, dec) + " mW";
+    return String(mw, dec) + "mW";
 }
 
 // Combined TX power for display, e.g. "+30 dBm (1000 mW)".

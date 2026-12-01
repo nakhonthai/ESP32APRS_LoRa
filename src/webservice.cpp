@@ -2361,6 +2361,15 @@ void handle_radio(AsyncWebServerRequest *request)
 				}
 			}
 
+			if (request->argName(i) == "rf_lna_ext")
+			{
+				if (request->arg(i) != "")
+				{
+					if (isValidNumber(request->arg(i)))
+						config.rf_lna_ext = constrain(request->arg(i).toInt(), 0, 30);
+				}
+			}
+
 			if (request->argName(i) == "rf_power")
 			{
 				if (request->arg(i) != "")
@@ -2509,6 +2518,15 @@ void handle_radio(AsyncWebServerRequest *request)
 					{
 						rxBoost1 = true;
 					}
+				}
+			}
+
+			if (request->argName(i) == "rf1_lna_ext")
+			{
+				if (request->arg(i) != "")
+				{
+					if (isValidNumber(request->arg(i)))
+						config.rf1_lna_ext = constrain(request->arg(i).toInt(), 0, 30);
 				}
 			}
 
@@ -2971,6 +2989,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		html += "</td>\n"
 		"</tr>\n"
 		"<tr>\n"
+		"<td align=\"right\"><b>LNA:</b></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_lna_ext\" name=\"rf_lna_ext\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf_lna_ext) + "\" /> dBm <i>(external RX amplifier gain, removed from the reported RSSI)</i></td>\n";
+		html +=
+		"</tr>\n"
+		"<tr>\n"
 		"<td align=\"right\"><b>RX Boost:</b></td>\n";
 		String boostEnFlag = "";
 		if (config.rf_rx_boost)
@@ -3276,6 +3299,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		html +=
 		"</select>\n"
 		" dBm <i>(" + txPowerText(config.rf1_power, 0) + ")</i></td>\n"
+		"</tr>\n"
+		"<tr>\n"
+		"<td align=\"right\"><b>LNA:</b></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_lna_ext\" name=\"rf1_lna_ext\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf1_lna_ext) + "\" /> dBm <i>(external RX amplifier gain, removed from the reported RSSI)</i></td>\n";
+		html +=
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>RX Boost:</b></td>\n";

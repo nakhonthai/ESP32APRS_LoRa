@@ -72,6 +72,11 @@
 // band check still rejects a resulting frequency outside its tuning range).
 #define RF_FREQ_OFFSET_MAX 1000000
 
+// Approximate sensitivity gain of the SX126x Rx boosted gain mode. It is
+// removed from the measured RSSI so the displayed value is the level at the
+// antenna before amplification.
+#define RF_RX_BOOST_GAIN_DB 2.0f
+
 typedef struct wifi_struct
 {
 	bool enable;
@@ -129,6 +134,7 @@ typedef struct Config_Struct
 	int8_t rf_pa; // external PA gain in dB (added to TX power for the mW display)
 	uint8_t rf_preamable;
 	uint8_t rf_lna;
+	int8_t rf_lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
 	bool rf_ax25;
 	uint8_t rf_shaping;
 	uint8_t rf_encoding;
@@ -149,6 +155,7 @@ typedef struct Config_Struct
 	int8_t rf1_power;
 	uint8_t rf1_preamable;
 	uint8_t rf1_lna;
+	int8_t rf1_lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
 	bool rf1_ax25;
 	uint8_t rf1_shaping;
 	uint8_t rf1_encoding;

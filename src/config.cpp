@@ -160,6 +160,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["rfPA"] = config.rf_pa;
         doc["rfPream"] = config.rf_preamable;
         doc["rfLNA"] = config.rf_lna;
+        doc["rfLNAExt"] = config.rf_lna_ext;
         doc["rfMode"] = config.rf_mode;
         doc["rfAX25"] = config.rf_ax25;
         doc["rfBR"] = config.rf_br;
@@ -179,6 +180,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["rf1Pwr"] = config.rf1_power;
         doc["rf1Pream"] = config.rf1_preamable;
         doc["rf1LNA"] = config.rf1_lna;
+        doc["rf1LNAExt"] = config.rf1_lna_ext;
         doc["rf1Mode"] = config.rf1_mode;
         doc["rf1AX25"] = config.rf1_ax25;
         doc["rf1BR"] = config.rf1_br;
@@ -744,6 +746,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf_pa = constrain(doc["rfPA"].as<int>(), 0, 30);
         config.rf_preamable = doc["rfPream"];
         config.rf_lna = doc["rfLNA"];
+        config.rf_lna_ext = constrain(doc["rfLNAExt"].as<int>(), 0, 30);
         config.rf_mode = doc["rfMode"];
         config.rf_ax25 = doc["rfAX25"];
         config.rf_br = doc["rfBR"];
@@ -764,6 +767,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf1_power = doc["rf1Pwr"];
         config.rf1_preamable = doc["rf1Pream"];
         config.rf1_lna = doc["rf1LNA"];
+        config.rf1_lna_ext = constrain(doc["rf1LNAExt"].as<int>(), 0, 30);
         config.rf1_mode = doc["rf1Mode"];
         config.rf1_ax25 = doc["rf1AX25"];
         config.rf1_br = doc["rf1BR"];

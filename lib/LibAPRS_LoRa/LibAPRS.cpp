@@ -378,6 +378,13 @@ void startRx()
 
 void radioRecvStatus()
 {
+    // Remove the receive-path gain (external LNA and the SX126x boosted gain)
+    // so the RSSI reported to the UI is the level at the antenna.
+    float rxGain = (float)config.rf_lna_ext;
+    if (config.rf_rx_boost &&
+        ((config.rf_type == RF_SX1261) || (config.rf_type == RF_SX1262) || (config.rf_type == RF_SX1268) || (config.rf_type == RF_SX126x)))
+        rxGain += RF_RX_BOOST_GAIN_DB;
+
     if (config.rf_mode == RF_MODE_LoRa)
     {
         rssi = radioHal->getRSSI(true, false);
@@ -391,12 +398,14 @@ void radioRecvStatus()
                 rssi = noiseFloor+snr;
             }
         }
+        rssi -= rxGain;
         // print RSSI (Received Signal Strength Indicator)
         log_d("[LoRa] RSSI:%.1f dBm\tSNR:%.1f dBm\tFreqErr:%.1f Hz", rssi, snr, freqErr);
     }
     else
     {
         rssi = radioHal->getRSSI(false, true);
+        rssi -= rxGain;
         if (rssi > fskRSSI)
             fskRSSI = rssi;
         // log_d("[GFSK] RSSI:%.0f dBm", rssi);
@@ -490,6 +499,13 @@ void startRx1()
 
 void radioRecvStatus1()
 {
+    // Remove the receive-path gain (external LNA and the SX126x boosted gain)
+    // so the RSSI reported to the UI is the level at the antenna.
+    float rxGain = (float)config.rf1_lna_ext;
+    if (config.rf1_rx_boost &&
+        ((config.rf1_type == RF_SX1261) || (config.rf1_type == RF_SX1262) || (config.rf1_type == RF_SX1268) || (config.rf1_type == RF_SX126x)))
+        rxGain += RF_RX_BOOST_GAIN_DB;
+
     if (config.rf1_mode == RF_MODE_LoRa)
     {
         rssi = radioHal1->getRSSI(true, false);
@@ -503,12 +519,14 @@ void radioRecvStatus1()
                 rssi = noiseFloor+snr;
             }
         }
+        rssi -= rxGain;
         // print RSSI (Received Signal Strength Indicator)
         log_d("[LoRa1] RSSI:%.0f dBm\tSNR:%.0f dBm\tFreqErr:%.0f Hz", rssi, snr, freqErr);
     }
     else
     {
         rssi = radioHal1->getRSSI(false, true);
+        rssi -= rxGain;
         if (rssi > fskRSSI)
             fskRSSI = rssi;
         // log_d("[GFSK] RSSI:%.0f dBm", rssi);
