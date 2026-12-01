@@ -68,6 +68,10 @@
 #define MODE_B 1
 #define MODE_C 2
 
+// Maximum absolute frequency offset in Hz (field is int32_t; the radio's own
+// band check still rejects a resulting frequency outside its tuning range).
+#define RF_FREQ_OFFSET_MAX 1000000
+
 typedef struct wifi_struct
 {
 	bool enable;
@@ -115,7 +119,7 @@ typedef struct Config_Struct
 	uint8_t rf_type;
 	uint8_t rf_mode;
 	float rf_freq;
-	int16_t rf_freq_offset; //+-30,000Hz
+	int32_t rf_freq_offset; // Hz, added to rf_freq
 	float rf_bw;			// Band Width for LoRa/GFSK
 	float rf_br;			// Baud Rate for GFSK
 	uint8_t rf_sf;
@@ -135,7 +139,7 @@ typedef struct Config_Struct
 	uint8_t rf1_type;
 	uint8_t rf1_mode;
 	float rf1_freq;
-	int16_t rf1_freq_offset; //+-30,000Hz
+	int32_t rf1_freq_offset; // Hz, added to rf1_freq
 	float rf1_bw;			 // Band Width for LoRa/GFSK
 	float rf1_br;			 // Baud Rate for GFSK
 	uint8_t rf1_sf;

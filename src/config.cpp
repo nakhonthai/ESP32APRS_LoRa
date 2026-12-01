@@ -734,7 +734,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf_en = doc["rfEnable"];
         config.rf_type = doc["rfType"];
         config.rf_freq = doc["rfFreq"];
-        config.rf_freq_offset = doc["rfOffset"];
+        config.rf_freq_offset = constrain(doc["rfOffset"].as<int>(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
         config.rf_bw = doc["rfBW"];
         config.rf_sf = doc["rfSF"];
         config.rf_cr = doc["rfCR"];
@@ -754,7 +754,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf1_en = doc["rf1Enable"];
         config.rf1_type = doc["rf1Type"];
         config.rf1_freq = doc["rf1Freq"];
-        config.rf1_freq_offset = doc["rf1Offset"];
+        config.rf1_freq_offset = constrain(doc["rf1Offset"].as<int>(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
         config.rf1_bw = doc["rf1BW"];
         config.rf1_sf = doc["rf1SF"];
         config.rf1_cr = doc["rf1CR"];

@@ -2448,7 +2448,7 @@ void defaultConfig()
     config.rf_en = false;
     config.rf_type = RF_SX1262;
     config.rf_freq = 433.775;
-    config.rf_freq_offset = 0; //+-30,000Hz
+    config.rf_freq_offset = 0; // Hz
     config.rf_bw = 125.0;
     config.rf_sf = 12;
     config.rf_cr = 5;
@@ -2472,7 +2472,7 @@ void defaultConfig()
     config.rf_en = true;
     config.rf_type = RF_SX1278;
     config.rf_freq = 433.775;
-    config.rf_freq_offset = 2500; //+-30,000Hz
+    config.rf_freq_offset = 2500; // Hz
     config.rf_bw = 125.0;
     config.rf_sf = 12;
     config.rf_cr = 5;

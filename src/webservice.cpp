@@ -2354,7 +2354,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf_freq_offset = request->arg(i).toInt();
+						config.rf_freq_offset = constrain(request->arg(i).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
 				}
 			}
 
@@ -2563,7 +2563,7 @@ void handle_radio(AsyncWebServerRequest *request)
 				if (request->arg(i) != "")
 				{
 					if (isValidNumber(request->arg(i)))
-						config.rf1_freq_offset = request->arg(i).toInt();
+						config.rf1_freq_offset = constrain(request->arg(i).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
 				}
 			}
 
@@ -2934,7 +2934,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Offset Freq:</b></td>\n"
-		"<td style=\"text-align: left;\"><input type=\"number\" id=\"freq_offset\" name=\"freq_offset\" min=\"-30000\" max=\"30000\"\n";
+		"<td style=\"text-align: left;\"><input type=\"number\" id=\"freq_offset\" name=\"freq_offset\" min=\"-" + String(RF_FREQ_OFFSET_MAX) + "\" max=\"" + String(RF_FREQ_OFFSET_MAX) + "\"\n";
 		html += "step=\"1\" value=\"" + String(config.rf_freq_offset) + "\" /> Hz   <i>[SX1276:137-175Mhz,410-525Mhz,862-1020Mhz]</i></td>\n";
 		html +=
 		"</tr>\n"
@@ -3241,7 +3241,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>Offset Freq:</b></td>\n"
-		"<td style=\"text-align: left;\"><input type=\"number\" id=\"freq1_offset\" name=\"freq1_offset\" min=\"-30000\" max=\"30000\"\n";
+		"<td style=\"text-align: left;\"><input type=\"number\" id=\"freq1_offset\" name=\"freq1_offset\" min=\"-" + String(RF_FREQ_OFFSET_MAX) + "\" max=\"" + String(RF_FREQ_OFFSET_MAX) + "\"\n";
 		html += "step=\"1\" value=\"" + String(config.rf1_freq_offset) + "\" /> Hz   <i>[SX1276:137-175Mhz,410-525Mhz,862-1020Mhz]</i></td>\n";
 		html +=
 		"</tr>\n"

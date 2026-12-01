@@ -550,7 +550,7 @@ String handleATCommand(String cmd)
         return String(config.rf_freq_offset);
     else if (cmd.startsWith("AT+RF_FREQ_OFFSET="))
     {
-        config.rf_freq_offset = cmd.substring(18).toInt();
+        config.rf_freq_offset = constrain(cmd.substring(18).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
         return "OK";
     }
 
@@ -715,7 +715,7 @@ String handleATCommand(String cmd)
         return String(config.rf1_freq_offset);
     else if (cmd.startsWith("AT+RF1_FREQ_OFFSET="))
     {
-        config.rf1_freq_offset = cmd.substring(19).toInt();
+        config.rf1_freq_offset = constrain(cmd.substring(19).toInt(), -RF_FREQ_OFFSET_MAX, RF_FREQ_OFFSET_MAX);
         return "OK";
     }
 
