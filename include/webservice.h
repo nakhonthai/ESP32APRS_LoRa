@@ -104,7 +104,6 @@ extern String RF_VERSION;
 extern pkgListType *pkgList;
 extern msgType *msgQueue;
 extern TinyGPSPlus gps;
-extern float vbat;
 extern WiFiClient aprsClient;
 extern bool initInterval;
 extern bool webServiceBegin;
