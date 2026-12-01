@@ -725,15 +725,16 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"<tr>\n"
 		"<td>MODE</td>\n");
 	const char *strWiFiMode = "OFF";
-	if (config.wifi_mode == WIFI_STA_FIX)
+	uint8_t wifiMode = wifiModeEffective();
+	if (wifiMode == WIFI_STA_FIX)
 	{
 		strWiFiMode = "STA";
 	}
-	else if (config.wifi_mode == WIFI_AP_FIX)
+	else if (wifiMode == WIFI_AP_FIX)
 	{
 		strWiFiMode = "AP";
 	}
-	else if (config.wifi_mode == WIFI_AP_STA_FIX)
+	else if (wifiMode == WIFI_AP_STA_FIX)
 	{
 		strWiFiMode = "AP+STA";
 	}
@@ -12982,15 +12983,16 @@ void handle_about(AsyncWebServerRequest *request)
 		"<th colspan=\"2\"><span><b>WiFi Status</b></span></th>\n"
 		"<tr><td align=\"right\"><b>Mode:</b></td>\n"
 		"<td align=\"left\">");
-	if (config.wifi_mode == WIFI_AP_FIX)
+	uint8_t wifiMode = wifiModeEffective();
+	if (wifiMode == WIFI_AP_FIX)
 	{
 		strcat(webString, "AP");
 	}
-	else if (config.wifi_mode == WIFI_STA_FIX)
+	else if (wifiMode == WIFI_STA_FIX)
 	{
 		strcat(webString, "STA");
 	}
-	else if (config.wifi_mode == WIFI_AP_STA_FIX)
+	else if (wifiMode == WIFI_AP_STA_FIX)
 	{
 		strcat(webString, "AP+STA");
 	}

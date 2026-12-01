@@ -453,6 +453,11 @@ void taskAPRSPoll(void *pvParameters);
 void taskNetwork(void *pvParameters);
 //void taskTNC(void *pvParameters);
 void wifiConfigApplyRequest();
+// Runtime-only: set after an EN-pin/power-on reset to force the soft-AP on for
+// this boot without changing the saved configuration.
+extern bool wifiForceAP;
+// WiFi mode used by the driver, including the temporary forced AP.
+uint8_t wifiModeEffective();
 // Central restart helper: logs the reason before calling esp_restart(), which
 // is otherwise silent at the configured log level.
 void systemRestart(const char *reason);

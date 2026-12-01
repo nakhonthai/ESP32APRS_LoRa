@@ -2899,7 +2899,7 @@ void defaultConfig()
     config.pwr_en = false;
     config.pwr_mode = MODE_A;        // A=Continue,B=Wait for receive,C=Send and sleep
     config.pwr_sleep_interval = 600; // sec
-    config.pwr_stanby_delay = 300;   // sec
+    config.pwr_stanby_delay = 60;   // sec
     config.pwr_sleep_activate = ACTIVATE_TRACKER | ACTIVATE_WIFI;
     config.pwr_gpio = -1;
     config.pwr_active = 1;
@@ -4898,6 +4898,13 @@ void setup()
         defaultConfig();
         saveConfiguration("/default.cfg", config);
     }
+
+    // A hardware reset from the EN pin is reported as a power-on reset. Force
+    // the soft-AP on for this boot only so the device stays reachable, while
+    // keeping the saved WiFi settings untouched (the flag is never saved).
+    wifiForceAP = (BootReason == ESP_RST_POWERON || BootReason == ESP_RST_EXT);
+    if (wifiForceAP)
+        log_d("Hardware reset detected: WiFi AP forced on for this boot");
 
     // I2C0 is the board bus shared by the OLED and the IP5306 PMU. Start it as
     // soon as the pins are known so both devices use the same bus instance.
@@ -10563,6 +10570,18 @@ volatile unsigned long wifiConfigChangedTime = 0;
 volatile bool wifiReconnectRequest = false;
 volatile bool wifiFullReconnectRequest = false;
 
+// Runtime-only flag: a hardware reset from the EN pin (reported as a power-on
+// reset) forces the soft-AP on for this boot. It is deliberately kept outside
+// Configuration so it can never be written back to the config file.
+bool wifiForceAP = false;
+// Deadline for dropping the forced AP when no client joins it (0 = no deadline).
+static unsigned long wifiForceAPTimeout = 0;
+
+uint8_t wifiModeEffective()
+{
+    return wifiForceAP ? (config.wifi_mode | WIFI_AP_FIX) : config.wifi_mode;
+}
+
 // Rebuild the WiFiMulti AP list from the current configuration
 void wifiReloadAPList()
 {
@@ -10618,7 +10637,8 @@ void wifiApplyConfig()
     lastReconnectAttempt = 0;
     mitiWifiTimeout = 0;
 
-    if (config.wifi_mode & WIFI_STA_FIX)
+    uint8_t wifiMode = wifiModeEffective();
+    if (wifiMode & WIFI_STA_FIX)
     {
         // Keep a working connection only if it still matches the saved settings
         bool keep = WiFi.isConnected() && currentAPIndex >= 0 &&
@@ -10630,7 +10650,7 @@ void wifiApplyConfig()
         currentAPPass = "";
         currentAPIndex = -1;
 
-        wifi_mode_t mode = (config.wifi_mode & WIFI_AP_FIX) ? WIFI_MODE_APSTA : WIFI_MODE_STA;
+        wifi_mode_t mode = (wifiMode & WIFI_AP_FIX) ? WIFI_MODE_APSTA : WIFI_MODE_STA;
         if (WiFi.getMode() != mode)
         {
             log_d("WiFi mode change %d -> %d", WiFi.getMode(), mode);
@@ -10654,7 +10674,7 @@ void wifiApplyConfig()
             log_d("WiFi station disabled, disconnecting");
             WiFi.disconnect(false, false); // keep the radio (and soft-AP) up
         }
-        wifi_mode_t mode = (config.wifi_mode & WIFI_AP_FIX) ? WIFI_MODE_AP : WIFI_MODE_NULL;
+        wifi_mode_t mode = (wifiMode & WIFI_AP_FIX) ? WIFI_MODE_AP : WIFI_MODE_NULL;
         if (WiFi.getMode() != mode)
             WiFi.mode(mode);
     }
@@ -10668,17 +10688,18 @@ void wifiConnection()
 
     wifiTTL = 0;
     delay(1000);
-    if (config.wifi_mode == WIFI_STA_FIX)
+    uint8_t wifiMode = wifiModeEffective();
+    if (wifiMode == WIFI_STA_FIX)
     { /**< WiFi station mode */
         WiFi.mode(WIFI_MODE_STA);
         // WiFi.setTxPower((wifi_power_t)config.wifi_power);
     }
-    else if (config.wifi_mode == WIFI_AP_FIX)
+    else if (wifiMode == WIFI_AP_FIX)
     { /**< WiFi soft-AP mode */
         WiFi.mode(WIFI_MODE_AP);
         // WiFi.setTxPower((wifi_power_t)config.wifi_power);
     }
-    else if (config.wifi_mode == WIFI_AP_STA_FIX)
+    else if (wifiMode == WIFI_AP_STA_FIX)
     { /**< WiFi station + soft-AP mode */
         WiFi.mode(WIFI_MODE_APSTA);
         // WiFi.setTxPower((wifi_power_t)config.wifi_power);
@@ -11069,18 +11090,19 @@ void taskNetwork(void *pvParameters)
     // WiFi.onEvent(Get_IPAddress, SYSTEM_EVENT_STA_GOT_IP);
     // WiFi.onEvent(Wifi_disconnected, SYSTEM_EVENT_STA_DISCONNECTED);
 
-    if (config.wifi_mode == WIFI_STA_FIX)
+    uint8_t wifiMode = wifiModeEffective();
+    if (wifiMode == WIFI_STA_FIX)
     {
         /**< WiFi station mode */
         WiFi.mode(WIFI_MODE_STA);
         WiFi.setTxPower((wifi_power_t)config.wifi_power);
     }
-    else if (config.wifi_mode == WIFI_AP_FIX)
+    else if (wifiMode == WIFI_AP_FIX)
     { /**< WiFi soft-AP mode */
         WiFi.mode(WIFI_MODE_AP);
         WiFi.setTxPower((wifi_power_t)config.wifi_power);
     }
-    else if (config.wifi_mode == WIFI_AP_STA_FIX)
+    else if (wifiMode == WIFI_AP_STA_FIX)
     { /**< WiFi station + soft-AP mode */
         WiFi.mode(WIFI_MODE_APSTA);
         WiFi.setTxPower((wifi_power_t)config.wifi_power);
@@ -11090,7 +11112,7 @@ void taskNetwork(void *pvParameters)
         WiFi.mode(WIFI_MODE_NULL);
     }
 
-    if (config.wifi_mode & WIFI_STA_FIX)
+    if (wifiMode & WIFI_STA_FIX)
     {
         manualWiFi = true;
         wifiConnection();
@@ -11098,7 +11120,7 @@ void taskNetwork(void *pvParameters)
         wifiMulti.setAllowOpenAP(true); // Default is false.  True adds open APs to the AP list.
     }
 
-    if (config.wifi_mode & WIFI_AP_FIX)
+    if (wifiMode & WIFI_AP_FIX)
     {
         manualWiFi = true;
 // กำหนดค่าการทำงานไวไฟเป็นแอสเซสพ้อย
@@ -11118,6 +11140,10 @@ void taskNetwork(void *pvParameters)
             // return;
         }
     }
+
+    // A forced AP only waits one minute for a client, then the saved mode returns.
+    if (wifiForceAP)
+        wifiForceAPTimeout = millis() + 60000;
 
     // WiFi.setSleep(false);
     //  if (config.uart1_enable)
@@ -11145,9 +11171,9 @@ void taskNetwork(void *pvParameters)
 #endif
 
 #ifdef PPPOS
-    if (config.ppp_enable || (config.wifi_mode & WIFI_AP_STA_FIX))
+    if (config.ppp_enable || (wifiMode & WIFI_AP_STA_FIX))
 #else
-    if (config.wifi_mode & WIFI_AP_STA_FIX)
+    if (wifiMode & WIFI_AP_STA_FIX)
 #endif
         webService();
 #ifdef BLUETOOTH
@@ -11180,7 +11206,7 @@ void taskNetwork(void *pvParameters)
         {
             wifiFullReconnectRequest = false;
             wifiReconnectRequest = false;
-            if (config.wifi_mode & WIFI_STA_FIX)
+            if (wifiModeEffective() & WIFI_STA_FIX)
             {
                 log_d("Performing full WiFi reconnection");
                 wifiConnection();
@@ -11189,7 +11215,7 @@ void taskNetwork(void *pvParameters)
         else if (wifiReconnectRequest)
         {
             wifiReconnectRequest = false;
-            if ((config.wifi_mode & WIFI_STA_FIX) && !WiFi.isConnected() && !systemRebootPending)
+            if ((wifiModeEffective() & WIFI_STA_FIX) && !WiFi.isConnected() && !systemRebootPending)
             {
                 // Give the driver a moment to finish tearing the old link down
                 // before WiFi.begin() is called again; reconnecting immediately
@@ -11225,7 +11251,25 @@ void taskNetwork(void *pvParameters)
             }
         }
 
-        if (config.wifi_mode & WIFI_AP_FIX)
+        // Forced AP after a hardware reset: if no client joins within one
+        // minute, fall back to the WiFi mode saved in the configuration.
+        if (wifiForceAP && wifiForceAPTimeout != 0)
+        {
+            if (WiFi.softAPgetStationNum() > 0)
+            {
+                wifiForceAPTimeout = 0; // a client is using the recovery AP
+                log_d("Forced WiFi AP: client connected, keeping AP for this boot");
+            }
+            else if ((long)(millis() - wifiForceAPTimeout) >= 0)
+            {
+                wifiForceAP = false;
+                wifiForceAPTimeout = 0;
+                log_d("Forced WiFi AP: no client within 60s, restoring configured WiFi mode");
+                wifiApplyConfig();
+            }
+        }
+
+        if (wifiModeEffective() & WIFI_AP_FIX)
         {
             APStationNum = WiFi.softAPgetStationNum();
             if (APStationNum > 0)
@@ -11243,7 +11287,7 @@ void taskNetwork(void *pvParameters)
             }
         }
         wifiStatus = WL_DISCONNECTED;
-        if (config.wifi_mode & WIFI_STA_FIX)
+        if (wifiModeEffective() & WIFI_STA_FIX)
         {
             if (WiFi.isConnected() == false)
             {
@@ -11496,7 +11540,7 @@ void taskNetwork(void *pvParameters)
             if (millis() > pingTimeout)
             {
                 pingTimeout = millis() + 600000;
-                if (config.wifi_mode & WIFI_STA_FIX)
+                if (wifiModeEffective() & WIFI_STA_FIX)
                 {
                     log_d("Ping WiFi to %s\n", WiFi.gatewayIP().toString().c_str());
                     IPAddress wifiIP;
@@ -14552,15 +14596,15 @@ void wifiDisp()
     display.setCursor(3, 18);
     display.print("MODE");
     str = "OFF";
-    if (config.wifi_mode == WIFI_STA_FIX)
+    if (wifiModeEffective() == WIFI_STA_FIX)
     {
         str = "STA";
     }
-    else if (config.wifi_mode == WIFI_AP_FIX)
+    else if (wifiModeEffective() == WIFI_AP_FIX)
     {
         str = "AP";
     }
-    else if (config.wifi_mode == WIFI_AP_STA_FIX)
+    else if (wifiModeEffective() == WIFI_AP_STA_FIX)
     {
         str = "AP+STA";
     }
@@ -14618,15 +14662,15 @@ void wifiDisp()
     display.setCursor(3, 18);
     display.print("MODE");
     str = "OFF";
-    if (config.wifi_mode == WIFI_STA_FIX)
+    if (wifiModeEffective() == WIFI_STA_FIX)
     {
         str = "STA";
     }
-    else if (config.wifi_mode == WIFI_AP_FIX)
+    else if (wifiModeEffective() == WIFI_AP_FIX)
     {
         str = "AP";
     }
-    else if (config.wifi_mode == WIFI_AP_STA_FIX)
+    else if (wifiModeEffective() == WIFI_AP_STA_FIX)
     {
         str = "AP+STA";
     }
