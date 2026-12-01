@@ -592,13 +592,13 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString,
 		"</tr>\n"
 		"<tr>\n"
-		"<td>Modem Mode</td>\n");
+		"<td>Modem</td>\n");
 	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", RF_MODE[config.rf_mode]);
 	strcat(webString, temp_buffer);
 	strcat(webString,
 		"</tr>\n"
 		"<tr>\n"
-		"<td>Band Width</td>\n");
+		"<td>BW</td>\n");
 	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f Khz</td>\n", config.rf_bw);
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
@@ -626,8 +626,19 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"<td>TX Power</td>\n");
 	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf_power, config.rf_pa).c_str());
 	strcat(webString, temp_buffer);
+	strcat(webString, "</tr>\n");
+
+	float rxGain = (float)config.rf_lna_ext;
+	if (config.rf_rx_boost &&
+		((config.rf_type == RF_SX1261) || (config.rf_type == RF_SX1262) || (config.rf_type == RF_SX1268) || (config.rf_type == RF_SX126x)))
+		rxGain += RF_RX_BOOST_GAIN_DB;
 	strcat(webString,
-		"</tr>\n"
+		"<tr>\n"
+		"<td>RX Gain</td>\n");
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f dB</td>\n", rxGain);
+	strcat(webString, temp_buffer);
+	strcat(webString, "</tr>\n");
+	strcat(webString,
 		"</table>\n"
 		"\n");
 
@@ -678,8 +689,19 @@ void handle_dashboard(AsyncWebServerRequest *request)
 		"<td>TX Power</td>\n");
 	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf1_power, 0).c_str());
 	strcat(webString, temp_buffer);
+	strcat(webString, "</tr>\n");
+
+	float rxGain1 = (float)config.rf1_lna_ext;
+	if (config.rf1_rx_boost &&
+		((config.rf1_type == RF_SX1261) || (config.rf1_type == RF_SX1262) || (config.rf1_type == RF_SX1268) || (config.rf1_type == RF_SX126x)))
+		rxGain1 += RF_RX_BOOST_GAIN_DB;
 	strcat(webString,
-		"</tr>\n"
+		"<tr>\n"
+		"<td>RX Gain</td>\n");
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f dB</td>\n", rxGain1);
+	strcat(webString, temp_buffer);
+	strcat(webString, "</tr>\n");
+	strcat(webString,
 		"</table>\n"
 		"\n");
 #endif
@@ -2916,7 +2938,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		"</td>\n"
 		"</tr>\n"
 		"<tr>\n"
-		"<td align=\"right\"><b>Modem Mode:</b></td>\n"
+		"<td align=\"right\"><b>Modem:</b></td>\n"
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf_mode\" id=\"rf_mode\" onchange=\"rfMode()\">\n";
 		for (int i = 0; i < 5; i++)
@@ -3017,7 +3039,7 @@ void handle_radio(AsyncWebServerRequest *request)
 
 		html +=
 		"<tr>\n"
-		"<td align=\"right\"><b>Band Width:</b></td>\n"
+		"<td align=\"right\"><b>BW:</b></td>\n"
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf_bw\" id=\"rf_bw\">\n";
 		if (config.rf_mode == RF_MODE_LoRa)

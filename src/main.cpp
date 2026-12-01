@@ -10592,8 +10592,8 @@ String txPowerText(int powerDbm, int paDbm)
     float mw = pow(10.0, (powerDbm + paDbm) / 10.0);
     if (mw >= 1000.0f)
         return String(mw / 1000.0f, 2) + "W";
-    int dec = (mw < 10.0f) ? 2 : ((mw < 100.0f) ? 1 : 0);
-    return String(mw, dec) + "mW";
+    //int dec = (mw < 10.0f) ? 2 : ((mw < 100.0f) ? 1 : 0);
+    return String(mw, 0) + "mW";
 }
 
 // Combined TX power for display, e.g. "+30 dBm (1000 mW)".
