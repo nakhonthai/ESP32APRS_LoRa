@@ -2455,6 +2455,7 @@ void defaultConfig()
     config.rf_sync = 0x12;
     config.rf_power = 10;
     config.rf_pa = 0;
+    config.rf_max_power = 22;
     config.rf_preamable = 8;
     config.rf_lna = 1;
     config.rf_lna_ext = 0;
@@ -2469,6 +2470,8 @@ void defaultConfig()
 #ifdef RF2
     config.rf1_cad = true;
     config.rf1_lna_ext = 0;
+    config.rf1_pa = 0;
+    config.rf1_max_power = 30;
 #endif
 
 #ifdef NAWS4
@@ -3474,6 +3477,11 @@ void defaultConfig()
     sprintf(config.wifi_ap_pass, "aprsthnetwork");
     config.at_cmd_msg = true;
     config.at_cmd_uart = 4;
+    config.rf_power = 10;
+    config.rf_pa = 15;
+    config.rf_max_power = 30;
+    config.rf_lna = 1;
+    config.rf_lna_ext = 5;
 #elif defined(HELTEC_HTIT_TRACKER)
     config.rf_en = true;
     config.rf_type = RF_SX1262;
@@ -10585,11 +10593,14 @@ uint8_t wifiModeEffective()
     return wifiForceAP ? (config.wifi_mode | WIFI_AP_FIX) : config.wifi_mode;
 }
 
-// Combined TX power with its unit (radio setting + external PA gain):
-// "100 mW", "1000 mW" or "1.25 W" above 1000 mW.
-String txPowerText(int powerDbm, int paDbm)
+// Combined TX power with its unit (radio setting + external PA gain, capped at
+// the PA output limit): "100 mW", "1000 mW" or "1.25 W" above 1000 mW.
+String txPowerText(int powerDbm, int paDbm, int maxDbm)
 {
-    float mw = pow(10.0, (powerDbm + paDbm) / 10.0);
+    int totalDbm = powerDbm + paDbm;
+    if (totalDbm > maxDbm)
+        totalDbm = maxDbm;
+    float mw = pow(10.0, totalDbm / 10.0);
     if (mw >= 1000.0f)
         return String(mw / 1000.0f, 2) + "W";
     //int dec = (mw < 10.0f) ? 2 : ((mw < 100.0f) ? 1 : 0);
@@ -10597,13 +10608,15 @@ String txPowerText(int powerDbm, int paDbm)
 }
 
 // Combined TX power for display, e.g. "+30 dBm (1000 mW)".
-String txPowerString(int powerDbm, int paDbm)
+String txPowerString(int powerDbm, int paDbm, int maxDbm)
 {
     int totalDbm = powerDbm + paDbm;
+    if (totalDbm > maxDbm)
+        totalDbm = maxDbm;
     String str = (totalDbm >= 0) ? "+" : "";
     str += String(totalDbm);
     str += "dBm(";
-    str += txPowerText(powerDbm, paDbm);
+    str += txPowerText(powerDbm, paDbm, maxDbm);
     str += ")";
     return str;
 }
@@ -14769,6 +14782,8 @@ void radioDisp()
     display.setCursor(0, 22);
     display.printf("BW: %.1fKhz", config.rf_bw);
     int txPwr = config.rf_power + config.rf_pa;
+    if (txPwr > config.rf_max_power)
+        txPwr = config.rf_max_power;
     if (txPwr >= 0)
         str = "Pwr:+" + String(txPwr) + " dBm";
     else
@@ -14823,6 +14838,8 @@ void radioDisp()
     display.print("TX Power");
     // str = "V" + String(VERSION);
     int txPwr = config.rf_power + config.rf_pa;
+    if (txPwr > config.rf_max_power)
+        txPwr = config.rf_max_power;
     if (txPwr >= 0)
         str = "+" + String(txPwr) + " dBm";
     else
@@ -14881,6 +14898,8 @@ void radioDisp()
     display.setCursor(3, 58);
     display.print("TX Power");
     int txPwr = config.rf_power + config.rf_pa;
+    if (txPwr > config.rf_max_power)
+        txPwr = config.rf_max_power;
     if (txPwr >= 0)
         str = "+" + String(txPwr) + " dBm";
     else

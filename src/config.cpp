@@ -158,6 +158,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["rfSync"] = config.rf_sync;
         doc["rfPwr"] = config.rf_power;
         doc["rfPA"] = config.rf_pa;
+        doc["rfMaxPwr"] = config.rf_max_power;
         doc["rfPream"] = config.rf_preamable;
         doc["rfLNA"] = config.rf_lna;
         doc["rfLNAExt"] = config.rf_lna_ext;
@@ -178,6 +179,8 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["rf1CR"] = config.rf1_cr;
         doc["rf1Sync"] = config.rf1_sync;
         doc["rf1Pwr"] = config.rf1_power;
+        doc["rf1PA"] = config.rf1_pa;
+        doc["rf1MaxPwr"] = config.rf1_max_power;
         doc["rf1Pream"] = config.rf1_preamable;
         doc["rf1LNA"] = config.rf1_lna;
         doc["rf1LNAExt"] = config.rf1_lna_ext;
@@ -744,6 +747,12 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf_sync = doc["rfSync"];
         config.rf_power = doc["rfPwr"];
         config.rf_pa = constrain(doc["rfPA"].as<int>(), 0, 30);
+        config.rf_max_power = doc["rfMaxPwr"].as<int>();
+        if (config.rf_max_power < 1)
+            config.rf_max_power = 30; // default when the key is missing (old configs)
+        config.rf_max_power = constrain(config.rf_max_power, 1, 60);
+        if (config.rf_max_power <= config.rf_pa)
+            config.rf_max_power = config.rf_pa + 1;
         config.rf_preamable = doc["rfPream"];
         config.rf_lna = doc["rfLNA"];
         config.rf_lna_ext = constrain(doc["rfLNAExt"].as<int>(), 0, 30);
@@ -765,6 +774,13 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf1_cr = doc["rf1CR"];
         config.rf1_sync = doc["rf1Sync"];
         config.rf1_power = doc["rf1Pwr"];
+        config.rf1_pa = constrain(doc["rf1PA"].as<int>(), 0, 30);
+        config.rf1_max_power = doc["rf1MaxPwr"].as<int>();
+        if (config.rf1_max_power < 1)
+            config.rf1_max_power = 30; // default when the key is missing (old configs)
+        config.rf1_max_power = constrain(config.rf1_max_power, 1, 60);
+        if (config.rf1_max_power <= config.rf1_pa)
+            config.rf1_max_power = config.rf1_pa + 1;
         config.rf1_preamable = doc["rf1Pream"];
         config.rf1_lna = doc["rf1LNA"];
         config.rf1_lna_ext = constrain(doc["rf1LNAExt"].as<int>(), 0, 30);

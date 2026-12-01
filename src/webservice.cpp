@@ -624,7 +624,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString,
 		"<tr>\n"
 		"<td>TX Power</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf_power, config.rf_pa).c_str());
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf_power, config.rf_pa, config.rf_max_power).c_str());
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
 
@@ -687,7 +687,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString,
 		"<tr>\n"
 		"<td>TX Power</td>\n");
-	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf1_power, 0).c_str());
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf1_power, config.rf1_pa, config.rf1_max_power).c_str());
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
 
@@ -2383,6 +2383,15 @@ void handle_radio(AsyncWebServerRequest *request)
 				}
 			}
 
+			if (request->argName(i) == "rf_max_power")
+			{
+				if (request->arg(i) != "")
+				{
+					if (isValidNumber(request->arg(i)))
+						config.rf_max_power = constrain(request->arg(i).toInt(), 1, 60);
+				}
+			}
+
 			if (request->argName(i) == "rf_lna_ext")
 			{
 				if (request->arg(i) != "")
@@ -2499,6 +2508,9 @@ void handle_radio(AsyncWebServerRequest *request)
 		}
 		// config.noise=noiseEn;
 		// config.agc=agcEn;
+		// The PA output limit must always stay above the PA gain.
+		if (config.rf_max_power <= config.rf_pa)
+			config.rf_max_power = config.rf_pa + 1;
 		config.rf_en = radioEnable;
 		config.rf_ax25 = ax25Enable;
 		config.rf_rx_boost = rxBoost;
@@ -2621,6 +2633,24 @@ void handle_radio(AsyncWebServerRequest *request)
 				}
 			}
 
+			if (request->argName(i) == "rf1_pa")
+			{
+				if (request->arg(i) != "")
+				{
+					if (isValidNumber(request->arg(i)))
+						config.rf1_pa = constrain(request->arg(i).toInt(), 0, 30);
+				}
+			}
+
+			if (request->argName(i) == "rf1_max_power")
+			{
+				if (request->arg(i) != "")
+				{
+					if (isValidNumber(request->arg(i)))
+						config.rf1_max_power = constrain(request->arg(i).toInt(), 1, 60);
+				}
+			}
+
 			if (request->argName(i) == "rf1_bw")
 			{
 				if (request->arg(i) != "")
@@ -2704,6 +2734,9 @@ void handle_radio(AsyncWebServerRequest *request)
 				}
 			}
 		}
+		// The PA output limit must always stay above the PA gain.
+		if (config.rf1_max_power <= config.rf1_pa)
+			config.rf1_max_power = config.rf1_pa + 1;
 		config.rf1_en = radioEnable1;
 		config.rf1_ax25 = ax25Enable1;
 		config.rf1_rx_boost = rxBoost1;
@@ -2983,7 +3016,12 @@ void handle_radio(AsyncWebServerRequest *request)
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>PA:</b></td>\n";
-		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_pa\" name=\"rf_pa\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf_pa) + "\" /> dBm <i>(RF power amplifier gain)</i></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_pa\" name=\"rf_pa\" min=\"0\" max=\"" + String(config.rf_max_power - 1) + "\" step=\"1\" value=\"" + String(config.rf_pa) + "\" /> dBm <i>(RF power amplifier gain, must be below Max Power)</i></td>\n";
+		html +=
+		"</tr>\n"
+		"<tr>\n"
+		"<td align=\"right\"><b>Max Power:</b></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_max_power\" name=\"rf_max_power\" min=\"" + String(config.rf_pa + 1) + "\" max=\"60\" step=\"1\" value=\"" + String(config.rf_max_power) + "\" /> dBm <i>(maximum PA output, must be greater than PA)</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
@@ -3005,9 +3043,9 @@ void handle_radio(AsyncWebServerRequest *request)
 		"</select>\n"
 		" dBm";
 		if (config.rf_pa != 0)
-			html += " <i>*PA +" + String(config.rf_pa) + " dBm => " + txPowerString(config.rf_power, config.rf_pa) + "</i>";
+			html += " <i>*PA +" + String(config.rf_pa) + " dBm => " + txPowerString(config.rf_power, config.rf_pa, config.rf_max_power) + "</i>";
 		else
-			html += " <i>(" + txPowerText(config.rf_power, config.rf_pa) + ")</i>";
+			html += " <i>(" + txPowerText(config.rf_power, config.rf_pa, config.rf_max_power) + ")</i>";
 		html += "</td>\n"
 		"</tr>\n"
 		"<tr>\n"
@@ -3304,6 +3342,16 @@ void handle_radio(AsyncWebServerRequest *request)
 		html +=
 		"</tr>\n"
 		"<tr>\n"
+		"<td align=\"right\"><b>PA:</b></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_pa\" name=\"rf1_pa\" min=\"0\" max=\"" + String(config.rf1_max_power - 1) + "\" step=\"1\" value=\"" + String(config.rf1_pa) + "\" /> dBm <i>(RF power amplifier gain, must be below Max Power)</i></td>\n";
+		html +=
+		"</tr>\n"
+		"<tr>\n"
+		"<td align=\"right\"><b>Max Power:</b></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf1_max_power\" name=\"rf1_max_power\" min=\"" + String(config.rf1_pa + 1) + "\" max=\"60\" step=\"1\" value=\"" + String(config.rf1_max_power) + "\" /> dBm <i>(maximum PA output, must be greater than PA)</i></td>\n";
+		html +=
+		"</tr>\n"
+		"<tr>\n"
 		"<td align=\"right\"><b>TX Power:</b></td>\n"
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf1_power\" id=\"rf1_power\">\n";
@@ -3320,7 +3368,12 @@ void handle_radio(AsyncWebServerRequest *request)
 		}
 		html +=
 		"</select>\n"
-		" dBm <i>(" + txPowerText(config.rf1_power, 0) + ")</i></td>\n"
+		" dBm";
+		if (config.rf1_pa != 0)
+			html += " <i>*PA +" + String(config.rf1_pa) + " dBm => " + txPowerString(config.rf1_power, config.rf1_pa, config.rf1_max_power) + "</i>";
+		else
+			html += " <i>(" + txPowerText(config.rf1_power, config.rf1_pa, config.rf1_max_power) + ")</i>";
+		html += "</td>\n"
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>LNA:</b></td>\n";

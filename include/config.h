@@ -132,6 +132,7 @@ typedef struct Config_Struct
 	uint8_t rf_sync;
 	int8_t rf_power;
 	int8_t rf_pa; // external PA gain in dB (added to TX power for the mW display)
+	int8_t rf_max_power; // maximum PA output in dBm, must stay above rf_pa
 	uint8_t rf_preamable;
 	uint8_t rf_lna;
 	int8_t rf_lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
@@ -153,6 +154,8 @@ typedef struct Config_Struct
 	uint8_t rf1_cr;
 	uint8_t rf1_sync;
 	int8_t rf1_power;
+	int8_t rf1_pa; // external PA gain in dB (added to TX power for the mW display)
+	int8_t rf1_max_power; // maximum PA output in dBm, must stay above rf1_pa
 	uint8_t rf1_preamable;
 	uint8_t rf1_lna;
 	int8_t rf1_lna_ext; // external RX amplifier gain in dB, removed from the reported RSSI
