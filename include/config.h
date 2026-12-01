@@ -126,6 +126,7 @@ typedef struct Config_Struct
 	uint8_t rf_cr;
 	uint8_t rf_sync;
 	int8_t rf_power;
+	int8_t rf_pa; // external PA gain in dB (added to TX power for the mW display)
 	uint8_t rf_preamable;
 	uint8_t rf_lna;
 	bool rf_ax25;

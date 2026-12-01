@@ -624,10 +624,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString,
 		"<tr>\n"
 		"<td>TX Power</td>\n");
-	if (config.rf_power >= 0)
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">+%d dBm</td>\n", config.rf_power);
-	else
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">-%d dBm</td>\n", config.rf_power);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf_power, config.rf_pa).c_str());
 	strcat(webString, temp_buffer);
 	strcat(webString,
 		"</tr>\n"
@@ -679,10 +676,7 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	strcat(webString,
 		"<tr>\n"
 		"<td>TX Power</td>\n");
-	if (config.rf1_power >= 0)
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">+%d dBm</td>\n", config.rf1_power);
-	else
-		snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">-%d dBm</td>\n", config.rf1_power);
+	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%s</td>\n", txPowerString(config.rf1_power, 0).c_str());
 	strcat(webString, temp_buffer);
 	strcat(webString,
 		"</tr>\n"
@@ -2358,6 +2352,15 @@ void handle_radio(AsyncWebServerRequest *request)
 				}
 			}
 
+			if (request->argName(i) == "rf_pa")
+			{
+				if (request->arg(i) != "")
+				{
+					if (isValidNumber(request->arg(i)))
+						config.rf_pa = constrain(request->arg(i).toInt(), 0, 30);
+				}
+			}
+
 			if (request->argName(i) == "rf_power")
 			{
 				if (request->arg(i) != "")
@@ -2939,6 +2942,11 @@ void handle_radio(AsyncWebServerRequest *request)
 		html +=
 		"</tr>\n"
 		"<tr>\n"
+		"<td align=\"right\"><b>PA:</b></td>\n";
+		html += "<td style=\"text-align: left;\"><input type=\"number\" id=\"rf_pa\" name=\"rf_pa\" min=\"0\" max=\"30\" step=\"1\" value=\"" + String(config.rf_pa) + "\" /> dBm <i>(RF power amplifier gain)</i></td>\n";
+		html +=
+		"</tr>\n"
+		"<tr>\n"
 		"<td align=\"right\"><b>TX Power:</b></td>\n"
 		"<td style=\"text-align: left;\">\n"
 		"<select name=\"rf_power\" id=\"rf_power\">\n";
@@ -2955,7 +2963,12 @@ void handle_radio(AsyncWebServerRequest *request)
 		}
 		html +=
 		"</select>\n"
-		" dBm</td>\n"
+		" dBm";
+		if (config.rf_pa != 0)
+			html += " <i>*PA +" + String(config.rf_pa) + " dBm => " + txPowerString(config.rf_power, config.rf_pa) + "</i>";
+		else
+			html += " <i>(" + txPowerText(config.rf_power, config.rf_pa) + ")</i>";
+		html += "</td>\n"
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>RX Boost:</b></td>\n";
@@ -3262,7 +3275,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		}
 		html +=
 		"</select>\n"
-		" dBm</td>\n"
+		" dBm <i>(" + txPowerText(config.rf1_power, 0) + ")</i></td>\n"
 		"</tr>\n"
 		"<tr>\n"
 		"<td align=\"right\"><b>RX Boost:</b></td>\n";
@@ -12905,7 +12918,7 @@ void handle_about(AsyncWebServerRequest *request)
 	strcat(webString, "HELTEC WiFi LoRa32 V3,ESP32-S3 DIY");
 	sprintf(FirmwareOTA, "HELTEC_LoRa32_V3_%s", ver);
 #elif defined(APRS_LORA_HT)
-	strcat(webString, "HELTEC WiFi LoRa32 V3,ESP32-S3 DIY");
+	strcat(webString, "APRS LoRa HT,ESP32-S3 DIY");
 	sprintf(FirmwareOTA, "LoRaHT_%s", ver);
 #elif defined(NAWS4)
 	strcat(webString, "NAWS4,ESP32-S3 DIY");

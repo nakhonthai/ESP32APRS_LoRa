@@ -157,6 +157,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         doc["rfCR"] = config.rf_cr;
         doc["rfSync"] = config.rf_sync;
         doc["rfPwr"] = config.rf_power;
+        doc["rfPA"] = config.rf_pa;
         doc["rfPream"] = config.rf_preamable;
         doc["rfLNA"] = config.rf_lna;
         doc["rfMode"] = config.rf_mode;
@@ -740,6 +741,7 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         config.rf_cr = doc["rfCR"];
         config.rf_sync = doc["rfSync"];
         config.rf_power = doc["rfPwr"];
+        config.rf_pa = constrain(doc["rfPA"].as<int>(), 0, 30);
         config.rf_preamable = doc["rfPream"];
         config.rf_lna = doc["rfLNA"];
         config.rf_mode = doc["rfMode"];

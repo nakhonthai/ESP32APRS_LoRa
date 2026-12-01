@@ -440,6 +440,9 @@ const char SHAPING[5][7] = {"NONE", "BT=0.3", "BT=0.5", "BT=0.7", "BT=1.0"};
 const char ENCODING[3][11] = {"NRZ", "MANCHESTER", "WHITENING"};
 
 uint8_t checkSum(uint8_t *ptr, size_t count);
+// Formats TX power (radio setting + external PA gain) for display.
+String txPowerText(int powerDbm, int paDbm);
+String txPowerString(int powerDbm, int paDbm);
 // void saveEEPROM();
 void defaultConfig();
 String getValue(String data, char separator, int index);

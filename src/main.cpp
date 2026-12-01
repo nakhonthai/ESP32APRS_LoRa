@@ -2454,6 +2454,7 @@ void defaultConfig()
     config.rf_cr = 5;
     config.rf_sync = 0x12;
     config.rf_power = 10;
+    config.rf_pa = 0;
     config.rf_preamable = 8;
     config.rf_lna = 1;
     config.rf_mode = 1;
@@ -10582,6 +10583,29 @@ uint8_t wifiModeEffective()
     return wifiForceAP ? (config.wifi_mode | WIFI_AP_FIX) : config.wifi_mode;
 }
 
+// Combined TX power with its unit (radio setting + external PA gain):
+// "100 mW", "1000 mW" or "1.25 W" above 1000 mW.
+String txPowerText(int powerDbm, int paDbm)
+{
+    float mw = pow(10.0, (powerDbm + paDbm) / 10.0);
+    if (mw > 1000.0f)
+        return String(mw / 1000.0f, 2) + " W";
+    int dec = (mw < 10.0f) ? 2 : ((mw < 100.0f) ? 1 : 0);
+    return String(mw, dec) + " mW";
+}
+
+// Combined TX power for display, e.g. "+30 dBm (1000 mW)".
+String txPowerString(int powerDbm, int paDbm)
+{
+    int totalDbm = powerDbm + paDbm;
+    String str = (totalDbm >= 0) ? "+" : "";
+    str += String(totalDbm);
+    str += "dBm(";
+    str += txPowerText(powerDbm, paDbm);
+    str += ")";
+    return str;
+}
+
 // Rebuild the WiFiMulti AP list from the current configuration
 void wifiReloadAPList()
 {
@@ -14742,10 +14766,11 @@ void radioDisp()
     display.printf("%.3f Mhz", config.rf_freq);
     display.setCursor(0, 22);
     display.printf("BW: %.1fKhz", config.rf_bw);
-    if (config.rf_power >= 0)
-        str = "Pwr:+" + String(config.rf_power) + " dBm";
+    int txPwr = config.rf_power + config.rf_pa;
+    if (txPwr >= 0)
+        str = "Pwr:+" + String(txPwr) + " dBm";
     else
-        str = "Pwr:-" + String(config.rf_power) + " dBm";
+        str = "Pwr:" + String(txPwr) + " dBm";
     x = str.length() * 6;
     display.setCursor(0, 32);
     display.print(str);
@@ -14795,10 +14820,11 @@ void radioDisp()
     display.setCursor(3, 53);
     display.print("TX Power");
     // str = "V" + String(VERSION);
-    if (config.rf_power >= 0)
-        str = "+" + String(config.rf_power) + " dBm";
+    int txPwr = config.rf_power + config.rf_pa;
+    if (txPwr >= 0)
+        str = "+" + String(txPwr) + " dBm";
     else
-        str = "-" + String(config.rf_power) + " dBm";
+        str = String(txPwr) + " dBm";
     x = str.length() * 6;
     display.setCursor(126 - x, 53);
     display.print(str);
@@ -14852,10 +14878,11 @@ void radioDisp()
 
     display.setCursor(3, 58);
     display.print("TX Power");
-    if (config.rf_power >= 0)
-        str = "+" + String(config.rf_power) + " dBm";
+    int txPwr = config.rf_power + config.rf_pa;
+    if (txPwr >= 0)
+        str = "+" + String(txPwr) + " dBm";
     else
-        str = "-" + String(config.rf_power) + " dBm";
+        str = String(txPwr) + " dBm";
     x = str.length() * 6;
     display.setCursor(158 - x, 58);
     display.print(str);
