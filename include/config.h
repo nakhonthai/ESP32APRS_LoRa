@@ -57,6 +57,14 @@
 #define RF_SX127x 23
 #define RF_SX128x 24
 
+// SX126x TCXO reference voltage. Most modules are fitted with an 1.6 V TCXO;
+// the LilyGo T-Beam-1W PA module needs 3.0 V (spec 2.85 V - 3.15 V).
+#if defined(T_BEAM_S3_1W)
+#define RF_TCXO_VOLTAGE 3.0F
+#else
+#define RF_TCXO_VOLTAGE 1.6F
+#endif
+
 #define RF_MODE_OFF 0
 #define RF_MODE_LoRa 1
 #define RF_MODE_G3RUH 2

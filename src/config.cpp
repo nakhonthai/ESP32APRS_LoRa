@@ -1050,6 +1050,15 @@ static bool loadConfigFile(const char *filename, Configuration &config)
         // MOD RF group
         config.rf_tx_gpio = doc["rfTx"];
         config.rf_rx_gpio = doc["rfRx"];
+#if defined(T_BEAM_S3_1W)
+        // Older builds stored the module Ctrl pin (LNA power) as the TX enable
+        // and left the RX enable disabled; the pin now belongs to the RX role.
+        if (config.rf_tx_gpio == 21 && config.rf_rx_gpio == -1)
+        {
+            config.rf_tx_gpio = -1;
+            config.rf_rx_gpio = 21;
+        }
+#endif
         config.rf_reset_gpio = doc["rfRST"];
         config.rf_dio0_gpio = doc["rfDIO0"];
         config.rf_dio1_gpio = doc["rfDIO1"];

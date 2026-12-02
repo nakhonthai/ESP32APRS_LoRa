@@ -821,7 +821,7 @@ bool APRS_init(Configuration *cfg)
         if (radioHal == NULL)
             return false;
 
-        if (cfg->rf_rx_gpio != -1 && config.rf_tx_gpio != -1)
+        if (cfg->rf_rx_gpio != -1 || config.rf_tx_gpio != -1)
         {
             radioHal->setRfSwitchPins(config.rf_rx_gpio, config.rf_tx_gpio);
             log_d("setRfSwitchPins(RxEn->GPIO %d, TxEn->GPIO %d)", config.rf_rx_gpio, config.rf_tx_gpio);
@@ -831,7 +831,7 @@ bool APRS_init(Configuration *cfg)
         if ((cfg->rf_type == RF_SX1231) || (cfg->rf_type == RF_SX1233) || (config.rf_mode == RF_MODE_G3RUH) || (config.rf_mode == RF_MODE_AIS) || (config.rf_mode == RF_MODE_GFSK))
         {
             // state = radioHal->beginFSK(config.rf_freq + (config.rf_freq_offset / 1000000.0), config.rf_baudrate, config.rf_bw, config.rf_bw, config.rf_power, config.rf_preamable, 0, 1.6);
-            state = radioHal->beginFSK(cfg->rf_freq + (cfg->rf_freq_offset / 1000000.0), config.rf_br, config.rf_br * 0.25f, config.rf_bw, config.rf_power, config.rf_preamable, false, 1.6);
+            state = radioHal->beginFSK(cfg->rf_freq + (cfg->rf_freq_offset / 1000000.0), config.rf_br, config.rf_br * 0.25f, config.rf_bw, config.rf_power, config.rf_preamable, false, RF_TCXO_VOLTAGE);
             if (state == RADIOLIB_ERR_NONE)
             {
                 ret = true;
@@ -845,7 +845,7 @@ bool APRS_init(Configuration *cfg)
         }
         else
         {
-            state = radioHal->begin(cfg->rf_freq + (cfg->rf_freq_offset / 1000000.0), config.rf_bw, config.rf_sf, config.rf_cr, config.rf_sync, config.rf_power, config.rf_preamable, 1, 1.6);
+            state = radioHal->begin(cfg->rf_freq + (cfg->rf_freq_offset / 1000000.0), config.rf_bw, config.rf_sf, config.rf_cr, config.rf_sync, config.rf_power, config.rf_preamable, 1, RF_TCXO_VOLTAGE);
             if (state == RADIOLIB_ERR_NONE)
             {
                 ret = true;
@@ -952,7 +952,13 @@ bool APRS_init(Configuration *cfg)
         }
         else
         {
+#if defined(T_BEAM_S3_1W)
+            // The 1 W PA module drives the SX1262 at full power; use the chip
+            // maximum overcurrent threshold like the vendor example does.
+            radioHal->setCurrentLimit(140);
+#else
             radioHal->setCurrentLimit(120);
+#endif
         }
         
         radioHal->setOutputPower(config.rf_power);
@@ -1050,7 +1056,7 @@ bool APRS_init2(Configuration *cfg)
         if (radioHal1 == NULL)
             return false;
 
-        if (cfg->rf1_rx_gpio != -1 && config.rf1_tx_gpio != -1)
+        if (cfg->rf1_rx_gpio != -1 || config.rf1_tx_gpio != -1)
         {
             radioHal1->setRfSwitchPins(config.rf1_rx_gpio, config.rf1_tx_gpio);
             log_d("setRfSwitchPins(RxEn->GPIO %d, TxEn->GPIO %d)", config.rf1_rx_gpio, config.rf1_tx_gpio);
@@ -1060,7 +1066,7 @@ bool APRS_init2(Configuration *cfg)
         if ((cfg->rf1_type == RF_SX1231) || (cfg->rf1_type == RF_SX1233) || (config.rf1_mode == RF_MODE_G3RUH) || (config.rf1_mode == RF_MODE_AIS) || (config.rf1_mode == RF_MODE_GFSK))
         {
             // state = radioHal1->beginFSK(config.rf1_freq + (config.rf1_freq_offset / 1000000.0), config.rf_baudrate, config.rf1_bw, config.rf1_bw, config.rf1_power, config.rf1_preamable, 0, 1.6);
-            state = radioHal1->beginFSK(cfg->rf1_freq + (cfg->rf1_freq_offset / 1000000.0), config.rf1_br, config.rf1_br * 0.25f, config.rf1_bw, config.rf1_power, config.rf1_preamable, false, 1.6);
+            state = radioHal1->beginFSK(cfg->rf1_freq + (cfg->rf1_freq_offset / 1000000.0), config.rf1_br, config.rf1_br * 0.25f, config.rf1_bw, config.rf1_power, config.rf1_preamable, false, RF_TCXO_VOLTAGE);
             if (state == RADIOLIB_ERR_NONE)
             {
                 ret = true;
@@ -1074,7 +1080,7 @@ bool APRS_init2(Configuration *cfg)
         }
         else
         {
-            state = radioHal1->begin(cfg->rf1_freq + (cfg->rf1_freq_offset / 1000000.0), config.rf1_bw, config.rf1_sf, config.rf1_cr, config.rf1_sync, config.rf1_power, config.rf1_preamable, 1, 1.6);
+            state = radioHal1->begin(cfg->rf1_freq + (cfg->rf1_freq_offset / 1000000.0), config.rf1_bw, config.rf1_sf, config.rf1_cr, config.rf1_sync, config.rf1_power, config.rf1_preamable, 1, RF_TCXO_VOLTAGE);
             if (state == RADIOLIB_ERR_NONE)
             {
                 ret = true;

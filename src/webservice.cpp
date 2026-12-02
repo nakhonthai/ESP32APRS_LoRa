@@ -638,6 +638,17 @@ void handle_dashboard(AsyncWebServerRequest *request)
 	snprintf(temp_buffer, sizeof(temp_buffer), "<td style=\"background: #ffffff;\">%.1f dB</td>\n", rxGain);
 	strcat(webString, temp_buffer);
 	strcat(webString, "</tr>\n");
+#if defined(T_BEAM_S3_1W)
+	// Cooling fan: NTC temperature and the applied PWM duty.
+	strcat(webString,
+		"<tr>\n"
+		"<td>Fan</td>\n");
+	snprintf(temp_buffer, sizeof(temp_buffer),
+			 "<td style=\"background: #ffffff;\">%.1f&deg;C/%u%%</td>\n",
+			 getFanTemperature(), (unsigned)getFanDuty());
+	strcat(webString, temp_buffer);
+	strcat(webString, "</tr>\n");
+#endif
 	strcat(webString,
 		"</table>\n"
 		"\n");

@@ -1463,6 +1463,9 @@ void PowerOn()
 void PowerOff()
 {
     log_d("PowerOff");
+#if defined(T_BEAM_S3_1W)
+    fanStop(); // external cooling fan off while the system sleeps
+#endif
 #ifdef ST7735_LED_K_Pin
     ledcWrite(ST7735_LED_K_Pin, 0);
 #endif
@@ -3377,15 +3380,23 @@ void defaultConfig()
 #elif defined(T_BEAM_S3_1W)
     config.rf_en = true;
     config.rf_type = RF_SX1262;
-    config.rf_tx_gpio = 21; // LORA ANTENNA TX ENABLE
-    config.rf_rx_gpio = -1;
+    // The RX/TX RF path is switched by the SX1262 DIO2; the module Ctrl pin
+    // only powers the RX LNA (HIGH in RX, LOW in TX and idle).
+    config.rf_tx_gpio = -1;
+    config.rf_rx_gpio = 21;
     config.rf_dio1_gpio = 1;
     config.rf_reset_gpio = 3;
-    config.rf_dio0_gpio = 38;
+    config.rf_dio0_gpio = 38; // SX1262 BUSY
     config.rf_nss_gpio = 15;
     config.rf_sclk_gpio = 13;
     config.rf_miso_gpio = 12;
     config.rf_mosi_gpio = 11;
+    // SX1262 drive level; the module PA adds ~12 dBm (22 dBm -> 32 dBm).
+    config.rf_power = 10;
+    config.rf_pa = 19;
+    config.rf_max_power = 36;
+    config.rf_lna = 1;
+    config.rf_lna_ext = 15;
     config.rf_tx_active = 0;
     config.rf_rx_active = 1;
     config.rf_nss_active = 0;

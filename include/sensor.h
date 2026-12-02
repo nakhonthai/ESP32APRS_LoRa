@@ -113,4 +113,12 @@ void dispSensor();
 void dispSensor(int i);
 void taskSensor(void *pvParameters);
 void sensorInit(bool resetAll);
+
+#if defined(T_BEAM_S3_1W)
+// Cooling fan (PWM on GPIO41) driven by the module NTC on GPIO14.
+void fanTask();
+void fanStop();
+float getFanTemperature();
+uint8_t getFanDuty();
+#endif
 #endif

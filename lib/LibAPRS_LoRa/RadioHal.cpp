@@ -79,8 +79,16 @@ int16_t RadioHal<SX1268>::begin()
 template<>
 int16_t RadioHal<SX1262>::begin(float freq, float bw, uint8_t sf, uint8_t cr, uint8_t syncWord, int8_t power, uint16_t preambleLength, uint8_t gain, float tcxoVoltage)
 {
-    if (power>=17) radio->setCurrentLimit(150);
-    return radio->begin(freq, bw, sf, cr, syncWord, power, preambleLength, tcxoVoltage);
+    // 140 mA is the SX1262 maximum OCP setting (150 was rejected by the chip).
+    if (power>=17) radio->setCurrentLimit(140);
+    int16_t state = radio->begin(freq, bw, sf, cr, syncWord, power, preambleLength, tcxoVoltage);
+#if defined(T_BEAM_S3_1W)
+    // The 1 W PA module needs a longer PA ramp (>800 us) than the 200 us that
+    // RadioLib applies inside setOutputPower().
+    if (state == RADIOLIB_ERR_NONE)
+        radio->setPaRampTime(RADIOLIB_SX126X_PA_RAMP_1700U);
+#endif
+    return state;
 }
 template<>
 int16_t RadioHal<SX1262>::begin()

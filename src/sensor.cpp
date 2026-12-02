@@ -97,7 +97,7 @@ double getTempNTC(double Vout)
     //NTC to gnd
     resistance = SERIESRESISTOR * Vout / (3300 - Vout);
 #endif
-    log_d("ADC=%0.fmV R=%0.1f", Vout, resistance);
+    //log_d("ADC=%0.fmV R=%0.1f", Vout, resistance);
     // Convert to resistanceresistance = 4095 / average - 1;resistance = SERIESRESISTOR/resistance;
     /*
      * Use Steinhart equation (simplified B parameter equation) to convert resistance to kelvin
@@ -109,7 +109,11 @@ double getTempNTC(double Vout)
      * To = Nominal temperature in kelvin
      */
     double R1 = 10000.0;  // voltage divider resistor value
+#if defined(T_BEAM_S3_1W)
+    double Beta = 3380.0; // NCP18XH103F03RB (10k, B25/50 = 3380 K)
+#else
     double Beta = 3950.0; // Beta value
+#endif
     double To = 298.15;   // Temperature in Kelvin for 25 degree Celsius
     double Ro = 10000.0;  // Resistance of Thermistor at 25 degree Celsius
 
@@ -128,6 +132,104 @@ double getTempNTC(double Vout)
     // Send the value back to be displayed
     return celsius;
 }
+
+#if defined(T_BEAM_S3_1W)
+/*
+ * Cooling fan control (T-Beam-1W only).
+ *
+ * Schematic: GPIO41 -> gate of Q1 (AO3400 N-MOSFET, 10k pull-down) switching
+ * the fan return; the NTC (NCP18XH103F03RB, 10k, B25/50 = 3380 K) sits between
+ * 3V3 and GPIO14 with a 10k pull-down, so the ADC voltage rises with the
+ * temperature.
+ */
+#define FAN_PWM_PIN 41
+#define FAN_PWM_FREQ 25000 // above the audible range
+#define FAN_PWM_BITS 8     // 0..255 duty
+#define FAN_NTC_PIN 14
+#define FAN_TEMP_START_C 40.0F // start blowing above this temperature
+#define FAN_TEMP_STOP_C 35.0F  // hysteresis: keep running until it cools below
+#define FAN_TEMP_FULL_C 60.0F  // full speed at this temperature
+#define FAN_DUTY_IDLE 25       // % kept while cooling down (most fans stall below)
+
+static bool fanRunning = false;
+static uint8_t fanDutyPct = 0; // last applied duty in percent (0..100)
+static float fanTempC = 0.0F;
+static unsigned long fanNextRead = 0;
+
+float getFanTemperature()
+{
+    return fanTempC;
+}
+
+uint8_t getFanDuty()
+{
+    return fanDutyPct;
+}
+
+static void fanSetDutyPct(uint8_t pct)
+{
+    const uint32_t duty = ((uint32_t)pct * ((1U << FAN_PWM_BITS) - 1)) / 100U;
+    ledcWrite(FAN_PWM_PIN, duty);
+}
+
+// Stops the fan (power save / sleep).
+void fanStop()
+{
+    fanRunning = false;
+    fanDutyPct = 0;
+    ledcWrite(FAN_PWM_PIN, 0);
+}
+
+// Reads the NTC and updates the fan speed; call it from taskSensor().
+void fanTask()
+{
+    if (millis() < fanNextRead)
+        return;
+    fanNextRead = millis() + 1000;
+
+    const float mv = (float)analogReadMilliVolts(FAN_NTC_PIN);
+    /* An open (3V3) or shorted (0V) probe would read like an extreme
+       temperature - keep the fan off instead of running it flat out. */
+    if (mv < 50.0F || mv > 3250.0F)
+        return;
+
+    fanTempC = (float)getTempNTC(mv);
+    TempNTC = fanTempC;
+
+    uint8_t pct = 0;
+    if (fanTempC >= FAN_TEMP_FULL_C)
+    {
+        pct = 100;
+    }
+    else if (fanTempC >= FAN_TEMP_START_C)
+    {
+        const float ratio = (fanTempC - FAN_TEMP_START_C) / (FAN_TEMP_FULL_C - FAN_TEMP_START_C);
+        pct = (uint8_t)(FAN_DUTY_IDLE + ratio * (100 - FAN_DUTY_IDLE));
+    }
+    else if (fanRunning && fanTempC > FAN_TEMP_STOP_C)
+    {
+        pct = FAN_DUTY_IDLE; // hysteresis: gentle airflow until the module cools down
+    }
+
+    fanRunning = (pct != 0);
+    if (pct != fanDutyPct)
+    {
+        fanDutyPct = pct;
+        fanSetDutyPct(pct);
+        log_d("Fan: %.1fC -> %u%%", fanTempC, (unsigned)pct);
+    }
+}
+
+static void fanInit()
+{
+    ledcAttach(FAN_PWM_PIN, FAN_PWM_FREQ, FAN_PWM_BITS);
+    ledcWrite(FAN_PWM_PIN, 0);
+    pinMode(FAN_NTC_PIN, INPUT);
+    analogReadResolution(12);
+    analogSetAttenuation(ADC_11db);
+    fanNextRead = 0;
+}
+#endif
 
 /* Count RPM Function - takes first timestamp and last timestamp,
 number of pulses, and pulses per revolution */
@@ -1724,6 +1826,10 @@ void taskSensor(void *pvParameters)
     pinMode(0, ANALOG);
 #endif
 
+#if defined(T_BEAM_S3_1W)
+    fanInit();
+#endif
+
     if (config.i2c_enable)
     {
         if (i2c0_lock()) {
@@ -1755,6 +1861,9 @@ void taskSensor(void *pvParameters)
     {
         vTaskDelay(100 / portTICK_PERIOD_MS);
         if(!pwr_status) continue;
+#if defined(T_BEAM_S3_1W)
+        fanTask(); // temperature controlled cooling fan (1 Hz)
+#endif
         unsigned long tick=millis();
         for (int i = 0; i < SENSOR_NUMBER; i++)
         {

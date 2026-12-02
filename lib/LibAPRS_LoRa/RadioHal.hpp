@@ -28,7 +28,7 @@ public:
   virtual int16_t setSyncWord(uint8_t* syncWord, uint8_t len) = 0;
   virtual int16_t setFrequency(float freq) = 0;
   virtual int16_t setEncoding(uint8_t encoding) = 0;
-  virtual void setRfSwitchPins(uint8_t rxEnPin, uint8_t txEnPin) = 0;
+  virtual void setRfSwitchPins(int8_t rxEnPin, int8_t txEnPin) = 0;
   virtual bool fifoAdd(uint8_t* data, int totalLen, int* remLen) = 0;
   virtual bool fifoGet(volatile uint8_t* data, int totalLen, volatile int* rcvLen);
   virtual void setFifoEmptyAction(void (*func)(void)) = 0;
@@ -142,9 +142,13 @@ public:
 
   int16_t setEncoding(uint8_t encoding);
 
-  void setRfSwitchPins(uint8_t rxEnPin, uint8_t txEnPin)
+  void setRfSwitchPins(int8_t rxEnPin, int8_t txEnPin)
   {
-    radio->setRfSwitchPins(rxEnPin, txEnPin);
+    // A single-pin RF switch (e.g. an LNA enable) is valid; a negative pin
+    // means "not fitted" and has to be passed as RADIOLIB_NC.
+    const uint32_t rx = (rxEnPin < 0) ? (uint32_t)RADIOLIB_NC : (uint32_t)rxEnPin;
+    const uint32_t tx = (txEnPin < 0) ? (uint32_t)RADIOLIB_NC : (uint32_t)txEnPin;
+    radio->setRfSwitchPins(rx, tx);
   }
 
 
