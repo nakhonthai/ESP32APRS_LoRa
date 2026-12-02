@@ -265,6 +265,7 @@ typedef struct
 	float snr;
 	float freqErr;
 	uint8_t rfch;
+	int8_t tlm; // Telemetry[] index holding this packet's telemetry, -1 = none
 	char *raw;
 	size_t length;
 	// char raw[256];
@@ -314,6 +315,9 @@ typedef struct Telemetry_struct
 {
 	time_t time;
 	char callsign[10];
+	uint32_t seq;	  // last telemetry sequence counter
+	uint8_t ch_mask;  // bit i set when VAL[i] holds a channel value
+	bool bits_valid;  // BITS holds a value
 	char PARM[5][10];
 	char UNIT[5][10];
 	float VAL[5];
@@ -498,6 +502,12 @@ pkgListType getPkgList(int idx);
 int tlmList_Find(char *call);
 int tlmListOld();
 TelemetryType getTlmList(int idx);
+struct pbuf_t; // pbuf.h
+// Telemetry table, allocated in setup(); entries are referenced by pkgListType::tlm.
+extern TelemetryType *Telemetry;
+// Stores the telemetry data/flags of a parsed packet in the table entry named
+// after the callsign or the object/item name; returns the index or -1.
+int tlmListUpdate(struct pbuf_t *aprs, const char *name);
 // void powerSave();
 // void powerWakeup();
 // bool powerStatus();

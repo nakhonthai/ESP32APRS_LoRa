@@ -856,6 +856,7 @@ int ParseAPRS::parse_aprs_telem(struct pbuf_t *pb, const char *body, const char 
 						value |= 0x01; // add 1 if needed
 				}
 				pb->telemetry.bits = value;
+				pb->telemetry.bits_set = true;
 				// strncpy(pb->telemetry.bits, token, 8);
 			}
 			else
@@ -2130,6 +2131,7 @@ int ParseAPRS::parse_aprs_wave(struct pbuf_t *pb, char const *input, unsigned in
 		}
 		pb->packettype |= T_WAVE;
 	}
+	rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
 	if (rest_len > 0)
 	{
 		pb->comment = rest;
@@ -2690,6 +2692,7 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 
 	// if (pb->wx_report.flags != 0) pb->packettype |= T_WX;
 
+	rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
 	if (rest_len > 0)
 	{
 		pb->comment = rest;
@@ -2742,6 +2745,55 @@ static const char *aprsFindBase91Telemetry(const char *text, unsigned int len, u
 		}
 	}
 	return NULL;
+}
+
+/*
+ *	Extract the Base-91 comment telemetry extension from a comment text,
+ *	store the values in the telemetry report and remove the extension from
+ *	the text (in place). Returns the new comment length.
+ */
+unsigned int ParseAPRS::parse_aprs_comment_telemetry(struct pbuf_t *pb, char *comment, unsigned int comment_len)
+{
+	if (pb == NULL || comment == NULL || comment_len == 0)
+		return comment_len;
+
+	/* Callers may pass a buffer length that is longer than the text. */
+	unsigned int text_len = strlen(comment);
+	if (text_len > comment_len)
+		text_len = comment_len;
+
+	unsigned int block_len = 0;
+	const char *block = aprsFindBase91Telemetry(comment, text_len, &block_len);
+	if (block == NULL)
+		return comment_len;
+
+	const char *p = block + 1;
+	const int fields = (int)((block_len - 2) / 2);
+	pb->telemetry.seq = (unsigned int)aprsBase91Pair(p);
+	pb->b91_ch = 0;
+	for (int i = 0; i < 5 && (i + 1) < fields; i++)
+	{
+		pb->telemetry.val[i] = (float)aprsBase91Pair(p + 2 + (i * 2));
+		pb->b91_ch = (uint8_t)(i + 1);
+	}
+	if (fields >= 7)
+	{
+		pb->telemetry.bits = (uint8_t)aprsBase91Pair(p + 12);
+		pb->telemetry.bits_set = true;
+		pb->b91_bits = true;
+	}
+	pb->flags |= F_B91TLM;
+	log_d("Base-91 telemetry: seq=%u, %u channel(s)%s", pb->telemetry.seq, (unsigned)pb->b91_ch,
+		  pb->b91_bits ? ", bits" : "");
+
+	/* Drop the extension from the comment text. Whatever follows it (a DAO
+	 * group, the Mic-E type code, a trailing CR/LF, ...) is shifted over the
+	 * block in place, so the text never keeps the "|...|" string. */
+	const unsigned int off = (unsigned int)(block - comment);
+	unsigned int new_len = 0;
+	if (parse_remove_part(comment, text_len, off, off + block_len, &new_len) == NULL)
+		return 0;
+	return new_len;
 }
 
 int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned int const input_len)
@@ -2910,42 +2962,8 @@ int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned
 	//rest_len = strlen(rest);
 	rest_len = &input[input_len]-rest;
 
-	/* Check for Base-91 comment telemetry ("|" + 2..7 base-91 pairs + "|").
-	 * Values: sequence counter, up to five analog channels, 8-bit bits field. */
-	unsigned int text_len = strlen(rest);
-	if (text_len > rest_len)
-		text_len = rest_len;
-	unsigned int block_len = 0;
-	const char *block = aprsFindBase91Telemetry(rest, text_len, &block_len);
-	if (block != NULL)
-	{
-		const char *p = block + 1;
-		const int fields = (int)((block_len - 2) / 2);
-		pb->telemetry.seq = (unsigned int)aprsBase91Pair(p);
-		pb->b91_ch = 0;
-		for (int i = 0; i < 5 && (i + 1) < fields; i++)
-		{
-			pb->telemetry.val[i] = (float)aprsBase91Pair(p + 2 + (i * 2));
-			pb->b91_ch = (uint8_t)(i + 1);
-		}
-		if (fields >= 7)
-		{
-			pb->telemetry.bits = (uint8_t)aprsBase91Pair(p + 12);
-			pb->b91_bits = true;
-		}
-		pb->flags |= F_B91TLM;
-
-		/* The extension normally ends the comment, optionally followed by a
-		 * !DAO! group or the Mic-E type code; hide it from the text then. */
-		const unsigned int tail = text_len - (unsigned int)(block - rest) - block_len;
-		const char *t = block + block_len;
-		if (tail == 0 || tail == 3 ||
-			(tail == 5 && t[0] == '!' && t[4] == '!'))
-		{
-			rest_len = (unsigned int)(block - rest);
-			((char *)block)[0] = '\0';
-		}
-	}
+	/* Base-91 comment telemetry: decode it and strip it from the text. */
+	rest_len = parse_aprs_comment_telemetry(pb, rest, rest_len);
 
 	if (rest_len > 0)
 	{

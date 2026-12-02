@@ -211,6 +211,7 @@ typedef struct
 	/// Telemetry bits as ASCII 0s and 1s. Unknowns are marked with question marks.
 	uint8_t bits;
 	uint8_t bitsFlag;
+	bool bits_set; // the packet carried the binary/bits channel
 } fap_telemetry_t;
 
 typedef struct

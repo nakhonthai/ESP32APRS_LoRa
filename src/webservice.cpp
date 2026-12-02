@@ -14088,7 +14088,80 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 			row("Weather", buf);
 	}
 
-	if (aprs.flags & F_B91TLM)
+	/* Telemetry: prefer the table entry that pkgListUpdate() filled, because it
+	 * also holds the channel names (PARM), units and equations (EQNS). */
+	const char *pkgName = (pkg.object[0] != '\0') ? pkg.object
+												  : ((pkg.calsign[0] != '\0') ? pkg.calsign : src);
+	char wantName[10];
+	size_t wn = strlen(pkgName);
+	while (wn > 0 && pkgName[wn - 1] == ' ')
+		wn--;
+	if (wn > sizeof(wantName) - 1)
+		wn = sizeof(wantName) - 1;
+	memcpy(wantName, pkgName, wn);
+	wantName[wn] = '\0';
+
+	const int tlmIdx = (pkg.tlm >= 0 && pkg.tlm < TLMLISTSIZE) ? (int)pkg.tlm : -1;
+	if (tlmIdx >= 0 && Telemetry != NULL && strcmp(Telemetry[tlmIdx].callsign, wantName) == 0 &&
+		(Telemetry[tlmIdx].ch_mask != 0 || Telemetry[tlmIdx].bits_valid))
+	{
+		const TelemetryType *tlm = &Telemetry[tlmIdx];
+		char ttbuf[24];
+		struct tm tt;
+		localtime_r(&tlm->time, &tt);
+		strftime(ttbuf, sizeof(ttbuf), "%d/%m/%Y %H:%M:%S", &tt);
+		snprintf(buf, sizeof(buf), "seq %lu, %s", (unsigned long)tlm->seq, ttbuf);
+		row("Telemetry", buf);
+
+		for (int ch = 0; ch < 5; ch++)
+		{
+			if ((tlm->ch_mask & (1u << ch)) == 0)
+				continue;
+			/* APRS telemetry equation: value = a * raw^2 + b * raw + c */
+			const double rawVal = (double)tlm->VAL[ch];
+			double value = rawVal;
+			bool scaled = false;
+			if (tlm->EQNS_FLAG)
+			{
+				const double a = (double)tlm->EQNS[ch * 3];
+				const double b = (double)tlm->EQNS[ch * 3 + 1];
+				const double c = (double)tlm->EQNS[ch * 3 + 2];
+				if (a != 0.0 || b != 0.0 || c != 0.0)
+				{
+					value = (a * rawVal * rawVal) + (b * rawVal) + c;
+					scaled = true;
+				}
+			}
+			char key[24];
+			if (tlm->PARM[ch][0] != '\0')
+				snprintf(key, sizeof(key), "CH%d %s", ch + 1, tlm->PARM[ch]);
+			else
+				snprintf(key, sizeof(key), "CH%d", ch + 1);
+			const bool whole = (fmod(value, 1.0) == 0.0);
+			if (!scaled)
+				snprintf(buf, sizeof(buf), "%.0f%s", value, tlm->UNIT[ch]);
+			else if (whole)
+				snprintf(buf, sizeof(buf), "%.0f%s (raw %.0f)", value, tlm->UNIT[ch], rawVal);
+			else
+				snprintf(buf, sizeof(buf), "%.2f%s (raw %.0f)", value, tlm->UNIT[ch], rawVal);
+			row(key, buf);
+		}
+
+		if (tlm->bits_valid)
+		{
+			char bits[48];
+			size_t used = 0;
+			bits[0] = '\0';
+			for (int b = 0; b < 8 && (used + 8) < sizeof(bits); b++)
+			{
+				int n = snprintf(bits + used, sizeof(bits) - used, "B%d=%d ", b + 1, (tlm->BITS >> b) & 1);
+				if (n > 0)
+					used += (size_t)n;
+			}
+			row("Bits", bits);
+		}
+	}
+	else if (aprs.flags & F_B91TLM)
 	{
 		int n = snprintf(buf, sizeof(buf), "seq %u", aprs.telemetry.seq);
 		size_t used = (n > 0) ? (((size_t)n < sizeof(buf)) ? (size_t)n : sizeof(buf) - 1) : 0;

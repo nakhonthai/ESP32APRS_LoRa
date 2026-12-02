@@ -3902,6 +3902,12 @@ const char *lastTitle = "LAST HEARD";
 int tlmList_Find(char *call)
 {
     int i;
+    // Prefer an exact match so "CALL" does not pick up the entry of "CALL-9".
+    for (i = 0; i < TLMLISTSIZE; i++)
+    {
+        if (strcmp(Telemetry[i].callsign, call) == 0)
+            return i;
+    }
     for (i = 0; i < TLMLISTSIZE; i++)
     {
         if (strstr(Telemetry[i].callsign, call) != NULL)
@@ -3925,6 +3931,158 @@ int tlmListOld()
             Telemetry[i].time = 0;
     }
     return ret;
+}
+
+// Copies an APRS name into a Telemetry[] field, trimming the space padding used
+// by object/item names (the destination holds 9 characters plus the terminator).
+static void tlmNameCopy(char *dest, size_t destSize, const char *name)
+{
+    size_t n = strlen(name);
+    while (n > 0 && name[n - 1] == ' ')
+        n--;
+    if (n >= destSize)
+        n = destSize - 1;
+    memcpy(dest, name, n);
+    dest[n] = '\0';
+}
+
+// Exact match on the stored telemetry name (callsign or object/item name).
+static int tlmList_FindName(const char *name)
+{
+    char key[10];
+    tlmNameCopy(key, sizeof(key), name);
+    for (int i = 0; i < TLMLISTSIZE; i++)
+    {
+        if (strcmp(Telemetry[i].callsign, key) == 0)
+            return i;
+    }
+    return -1;
+}
+
+// Keeps the PARM names short enough for the displays (as the OLED page did).
+static void tlmCleanParm(char *parm)
+{
+    if (strstr(parm, "RxTraffic") != NULL)
+        strcpy(parm, "RX");
+    if (strstr(parm, "TxTraffic") != NULL)
+        strcpy(parm, "TX");
+    if (strstr(parm, "RxDrop") != NULL)
+        strcpy(parm, "DROP");
+    parm[6] = '\0';
+}
+
+// Units are at most 3 characters and never contain a slash.
+static void tlmCleanUnit(char *unit)
+{
+    unit[3] = '\0';
+    for (int i = 0; i < 3; i++)
+    {
+        if (unit[i] == '/')
+            unit[i] = '\0';
+    }
+}
+
+int tlmListUpdate(struct pbuf_t *aprs, const char *name)
+{
+    if (aprs == NULL || name == NULL || name[0] == '\0' || Telemetry == NULL)
+        return -1;
+
+    const bool hasValue = (aprs->flags & (F_TLM | F_B91TLM)) != 0;
+    const bool hasDefine = (aprs->flags & (F_PARM | F_UNIT | F_EQNS | F_BITS)) != 0;
+    if (!hasValue && !hasDefine)
+        return -1;
+
+    int idx = tlmList_FindName(name);
+    if (idx < 0)
+    {
+        idx = tlmListOld();
+        if (idx < 0)
+            return -1;
+        memset(&Telemetry[idx], 0, sizeof(TelemetryType));
+        tlmNameCopy(Telemetry[idx].callsign, sizeof(Telemetry[idx].callsign), name);
+    }
+    Telemetry[idx].time = now();
+
+    if (aprs->flags & F_UNIT)
+    {
+        memcpy(Telemetry[idx].UNIT, aprs->tlm_unit.val, sizeof(Telemetry[idx].UNIT));
+        for (int i = 0; i < 5; i++)
+            tlmCleanUnit(Telemetry[idx].UNIT[i]);
+    }
+    else if (aprs->flags & F_PARM)
+    {
+        memcpy(Telemetry[idx].PARM, aprs->tlm_parm.val, sizeof(Telemetry[idx].PARM));
+        for (int i = 0; i < 5; i++)
+            tlmCleanParm(Telemetry[idx].PARM[i]);
+    }
+    else if (aprs->flags & F_EQNS)
+    {
+        for (int i = 0; i < 15; i++)
+            Telemetry[idx].EQNS[i] = aprs->tlm_eqns.val[i];
+        Telemetry[idx].EQNS_FLAG = true;
+    }
+    else if (aprs->flags & F_BITS)
+    {
+        Telemetry[idx].BITS_FLAG = aprs->telemetry.bitsFlag;
+    }
+    else if (hasValue)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            Telemetry[idx].VAL[i] = aprs->telemetry.val[i];
+            Telemetry[idx].RAW[i] = aprs->telemetry.val[i];
+        }
+        Telemetry[idx].BITS = aprs->telemetry.bits;
+        Telemetry[idx].bits_valid = aprs->telemetry.bits_set;
+        Telemetry[idx].seq = aprs->telemetry.seq;
+        Telemetry[idx].ch_mask = (aprs->flags & F_B91TLM)
+                                     ? (uint8_t)((1u << aprs->b91_ch) - 1u)
+                                     : 0x1F;
+        if (Telemetry[idx].ch_mask == 0)
+            Telemetry[idx].ch_mask = 0x01;
+    }
+    return idx;
+}
+
+// Parses a stored TNC2 packet ("src>dst,path:info") with the APRS parser so the
+// telemetry values/definitions of the packet can be read.
+static bool pkgRawToAprs(const char *raw, struct pbuf_t *aprs, ParseAPRS &aprsParse)
+{
+    memset(aprs, 0, sizeof(struct pbuf_t));
+    size_t len = strlen(raw);
+    if (len > sizeof(aprs->data) - 1)
+        len = sizeof(aprs->data) - 1;
+    aprs->buf_len = sizeof(aprs->data);
+    aprs->packet_len = (int)len;
+    memcpy(aprs->data, raw, len);
+    aprs->data[len] = '\0';
+
+    const char *pos_gt = strchr(aprs->data, '>');
+    const char *pos_colon = strchr(aprs->data, ':');
+    if (pos_gt == NULL || pos_colon == NULL || pos_colon <= pos_gt)
+        return false;
+
+    const int start_dst = (int)(pos_gt - aprs->data);
+    const int start_info = (int)(pos_colon - aprs->data);
+    if (start_dst <= 0 || start_info <= start_dst + 1)
+        return false;
+
+    const char *pos_comma = strchr(aprs->data, ',');
+    int end_ssid = (pos_comma != NULL) ? (int)(pos_comma - aprs->data) : start_info;
+    if (end_ssid <= start_dst || end_ssid > start_info)
+        end_ssid = start_info;
+
+    const char *pos_dash = strchr(aprs->data + start_dst, '-');
+    if (pos_dash != NULL && pos_dash > aprs->data + end_ssid)
+        pos_dash = NULL;
+
+    aprs->dstcall_end_or_ssid = (pos_dash != NULL) ? pos_dash : &aprs->data[end_ssid];
+    aprs->info_start = &aprs->data[start_info + 1];
+    aprs->dstname = &aprs->data[start_dst + 1];
+    aprs->dstname_len = end_ssid - start_dst;
+    aprs->dstcall_end = &aprs->data[end_ssid];
+    aprs->srccall_end = &aprs->data[start_dst];
+    return aprsParse.parse_aprs(aprs);
 }
 
 int pkgList_Find(char *call)
@@ -4266,10 +4424,12 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
         log_d("pkgListSize>%d", PKGLISTSIZE);
         return -1;
     }
+    bool pkgStored = false;
     if (i > -1)
     { // Found call in old pkg
         if ((channel == 1) || (channel == pkgList[i].channel))
         {
+            pkgStored = true;
             pkgList[i].time = time(NULL);
             pkgList[i].pkg++;
             pkgList[i].type = type;
@@ -4322,6 +4482,7 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
             return -1;
         }
         // memset(&pkgList[i], 0, sizeof(pkgListType));
+        pkgStored = true;
         pkgList[i].channel = channel;
         pkgList[i].time = time(NULL);
         pkgList[i].pkg = 1;
@@ -4370,6 +4531,36 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
 #if (CORE_DEBUG_LEVEL > 0)
             log_d("New: pkgList_idx=%d callsign:%s object:%s", i, callsign, object);
 #endif
+        }
+    }
+    /* Telemetry data (T#...), telemetry definitions (:PARM./:UNIT./:EQNS./:BITS.)
+     * and Base-91 telemetry embedded in a comment update the telemetry table.
+     * The table index is kept in the packet so the web UI can show the channel
+     * names, units and equation-scaled values. */
+    if (pkgStored)
+    {
+        pkgList[i].tlm = -1;
+        const char *info = strchr(raw, ':');
+        if (info != NULL)
+        {
+            info++;
+            if ((info[0] == 'T' && info[1] == '#') || strchr(info, '|') != NULL ||
+                strstr(info, "PARM.") != NULL || strstr(info, "UNIT.") != NULL ||
+                strstr(info, "EQNS.") != NULL || strstr(info, "BITS.") != NULL)
+            {
+                struct pbuf_t *aprs = (struct pbuf_t *)calloc(1, sizeof(struct pbuf_t));
+                if (aprs != NULL)
+                {
+                    ParseAPRS aprsParse;
+                    if (pkgRawToAprs(raw, aprs, aprsParse))
+                    {
+                        int tlm_idx = tlmListUpdate(aprs, (object[0] != '\0') ? object : callsign);
+                        if (tlm_idx >= 0)
+                            pkgList[i].tlm = (int8_t)tlm_idx;
+                    }
+                    free(aprs);
+                }
+            }
         }
     }
     lastHeard_Flag = true;
@@ -9796,6 +9987,7 @@ void taskAPRS(void *pvParameters)
             {
                 handleIncomingAPRS(tnc2);
             }
+
             lastPkg = true;
             lastPkgRaw = tnc2;
             handle_ws();
