@@ -88,6 +88,7 @@
 #define F_EQNS		(1 << 9)
 #define F_BITS		(1 << 10)
 #define F_TLM		(1 << 11)
+#define F_B91TLM	(1 << 12) // Base-91 comment telemetry was found
 
 #define W_WD	(1 << 0)
 #define W_WS	(1 << 1)
@@ -331,6 +332,10 @@ struct pbuf_t {
 
 	/// Telemetry report.
 	fap_telemetry_t telemetry;
+	/// Number of analog channels in the Base-91 comment telemetry (0..5).
+	uint8_t b91_ch;
+	/// Base-91 comment telemetry included the 8-bit binary channel.
+	bool b91_bits;
 	fap_telemetry_parm tlm_parm;
 	fap_telemetry_unit tlm_unit;
 	fap_telemetry_eqns tlm_eqns;

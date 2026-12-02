@@ -464,7 +464,7 @@ long timeNetwork, timeAprs, timeGui;
 
 long autoResetTimeout = 0;
 
-cppQueue PacketBuffer(sizeof(AX25Msg), 5, IMPLEMENTATION); // Instantiate queue
+cppQueue PacketBuffer(sizeof(rxPkgType), 5, IMPLEMENTATION); // Instantiate queue
 #if defined OLED || defined ST7735_160x80
 cppQueue dispBuffer(300, 3, IMPLEMENTATION);
 cppQueue queTxDisp(sizeof(txDisp), 5, IMPLEMENTATION); // Instantiate queue
@@ -4167,7 +4167,9 @@ pkgListType getPkgList(int idx)
     return ret;
 }
 
-int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel)
+// rf holds the RF info captured with the frame in the receive queue; when NULL
+// (INET/external TNC callers) the rssi/snr/freqErr/rfch globals are used.
+int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRxInfoType *rf = NULL)
 {
     size_t len;
     if (*call == 0)
@@ -4274,13 +4276,17 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel)
             // memcpy(pkgList[i].object,object,sizeof(object));
             if (channel == 0)
             {
-                pkgList[i].rssi = rssi;
-                pkgList[i].snr = snr;
-                pkgList[i].freqErr = freqErr;    
-                pkgList[i].rfch = rfch;            
+                pkgList[i].rssi = rf ? rf->rssi : rssi;
+                pkgList[i].snr = rf ? rf->snr : snr;
+                pkgList[i].freqErr = rf ? rf->freqErr : freqErr;
+                pkgList[i].rfch = rf ? rf->rfch : rfch;
             }
             else
             {
+                // Keep rfch current: 0 marks a packet that did not arrive over an
+                // internal radio (APRS-IS or an external TNC), so the web UI can
+                // report the real reception channel of the stored packet.
+                pkgList[i].rfch = 0;
                 pkgList[i].rssi = -140;
                 pkgList[i].snr = 0;
                 pkgList[i].freqErr = 0;
@@ -4331,10 +4337,10 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel)
         }
         if (channel == 0)
         {
-            pkgList[i].rssi = rssi;
-            pkgList[i].snr = snr;
-            pkgList[i].freqErr = freqErr;
-            pkgList[i].rfch = rfch;
+            pkgList[i].rssi = rf ? rf->rssi : rssi;
+            pkgList[i].snr = rf ? rf->snr : snr;
+            pkgList[i].freqErr = rf ? rf->freqErr : freqErr;
+            pkgList[i].rfch = rf ? rf->rfch : rfch;
         }
         else
         {
@@ -4632,7 +4638,7 @@ uint8_t *packetData;
 // ฟังชั่นถูกเรียกมาจาก ax25_decode
 void aprs_msg_callback(struct AX25Msg *msg)
 {
-    AX25Msg pkg;
+    rxPkgType pkg;
     if (afskSync)
     {
 
@@ -4664,7 +4670,13 @@ void aprs_msg_callback(struct AX25Msg *msg)
         }
         info.clear();
     }
-    memcpy(&pkg, msg, sizeof(AX25Msg));
+    memcpy(&pkg.msg, msg, sizeof(AX25Msg));
+    // Captured here, in the receive context, so a later packet from the other
+    // radio cannot change the RF info stored for this frame.
+    pkg.rf.rfch = rfch;
+    pkg.rf.rssi = rssi;
+    pkg.rf.snr = snr;
+    pkg.rf.freqErr = freqErr;
     if (!PacketBuffer.isFull())
     {
         PacketBuffer.push(&pkg); // ใส่แพ็จเก็จจาก TNC ลงคิวบัพเฟอร์
@@ -9643,7 +9655,10 @@ void taskAPRS(void *pvParameters)
         {
             String tnc2 = "";
             // นำข้อมูลแพ็จเกจจาก TNC ออกจากคิว
-            PacketBuffer.pop(&incomingPacket);
+            rxPkgType inPkg;
+            PacketBuffer.pop(&inPkg);
+            incomingPacket = inPkg.msg;
+            const rfRxInfoType rxInfo = inPkg.rf;
             packet2Raw(tnc2, incomingPacket);
             newIGatePkg = true;
             newDigiPkg = true;
@@ -9758,7 +9773,7 @@ void taskAPRS(void *pvParameters)
                 {
                     memset(rawP, 0, tnc2.length() + 1);
                     memcpy(rawP, tnc2.c_str(), tnc2.length());
-                    int idx = pkgListUpdate(call, rawP, type, 0);
+                    int idx = pkgListUpdate(call, rawP, type, 0, &rxInfo);
 
 #if defined OLED || defined ST7735_160x80
                     if (idx > -1)

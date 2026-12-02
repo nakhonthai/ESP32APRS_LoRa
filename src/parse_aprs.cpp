@@ -2701,6 +2701,49 @@ int ParseAPRS::parse_aprs_wx(struct pbuf_t *pb, char const *input, unsigned int 
 	return 1;
 }
 
+/*
+ *	Decode one 2-character APRS base-91 value ("!!" .. "{{"), 0 .. 8280.
+ *	APRS uses its own base-91 definition, not the internet standard one.
+ */
+static int aprsBase91Pair(const char *p)
+{
+	return ((p[0] - 33) * 91) + (p[1] - 33);
+}
+
+/*
+ *	Find a Base-91 comment telemetry block: '|' followed by 2 to 7 base-91
+ *	pairs and a closing '|' (e.g. |ss112233|). Returns a pointer to the
+ *	leading '|' and stores the block length including both pipes, or NULL
+ *	when the comment does not contain one.
+ */
+static const char *aprsFindBase91Telemetry(const char *text, unsigned int len, unsigned int *blockLen)
+{
+	for (unsigned int i = 0; i + 5 <= len; i++)
+	{
+		if (text[i] != '|')
+			continue;
+		unsigned int n = 0;
+		while ((i + 1 + n) < len)
+		{
+			const char c = text[i + 1 + n];
+			if (c == '|')
+			{
+				if (n >= 4 && (n & 1) == 0)
+				{
+					*blockLen = n + 2;
+					return &text[i];
+				}
+				break;
+			}
+			if (c < '!' || c > '{')
+				break;
+			if (++n > 14)
+				break;
+		}
+	}
+	return NULL;
+}
+
 int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned int const input_len)
 {
 	char course[4], speed[4], range[5], altitude[7], dao[3];
@@ -2861,12 +2904,48 @@ int ParseAPRS::parse_aprs_comment(struct pbuf_t *pb, char const *input, unsigned
 	//	}
 	// }
 
-	/* Check for base-91 comment telemetry. */
-	/*fapint_parse_comment_telemetry(packet, &rest, &rest_len);*/
-
 	/* If there's something left, save it as a comment. */
+	if (rest == NULL)
+		return 0;
 	//rest_len = strlen(rest);
 	rest_len = &input[input_len]-rest;
+
+	/* Check for Base-91 comment telemetry ("|" + 2..7 base-91 pairs + "|").
+	 * Values: sequence counter, up to five analog channels, 8-bit bits field. */
+	unsigned int text_len = strlen(rest);
+	if (text_len > rest_len)
+		text_len = rest_len;
+	unsigned int block_len = 0;
+	const char *block = aprsFindBase91Telemetry(rest, text_len, &block_len);
+	if (block != NULL)
+	{
+		const char *p = block + 1;
+		const int fields = (int)((block_len - 2) / 2);
+		pb->telemetry.seq = (unsigned int)aprsBase91Pair(p);
+		pb->b91_ch = 0;
+		for (int i = 0; i < 5 && (i + 1) < fields; i++)
+		{
+			pb->telemetry.val[i] = (float)aprsBase91Pair(p + 2 + (i * 2));
+			pb->b91_ch = (uint8_t)(i + 1);
+		}
+		if (fields >= 7)
+		{
+			pb->telemetry.bits = (uint8_t)aprsBase91Pair(p + 12);
+			pb->b91_bits = true;
+		}
+		pb->flags |= F_B91TLM;
+
+		/* The extension normally ends the comment, optionally followed by a
+		 * !DAO! group or the Mic-E type code; hide it from the text then. */
+		const unsigned int tail = text_len - (unsigned int)(block - rest) - block_len;
+		const char *t = block + block_len;
+		if (tail == 0 || tail == 3 ||
+			(tail == 5 && t[0] == '!' && t[4] == '!'))
+		{
+			rest_len = (unsigned int)(block - rest);
+			((char *)block)[0] = '\0';
+		}
+	}
 
 	if (rest_len > 0)
 	{

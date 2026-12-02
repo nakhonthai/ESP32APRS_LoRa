@@ -1434,8 +1434,8 @@ void event_lastHeard(bool gethtml)
 						strcat(html, temp_html);
 					}
 					// strcat(html, "</td>");
-					// rfch: 1 = received on RF1, 2 = received on RF2
-					const char *rfSrc = (pkg.rfch == 2) ? "RF2" : "RF1";
+					// rfch: 1 = received on RF1, 2 = received on RF2, 0 = INET/TNC
+					const char *rfSrc = (pkg.rfch == 2) ? "RF2" : ((pkg.rfch == 0) ? "INET" : "RF1");
 					if (strlen(path) == 0)
 					{
 						snprintf(temp_html, sizeof(temp_html), "\"path\":\"%s: DIRECT\",", rfSrc);
@@ -13891,13 +13891,29 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 	char src[12], dst[12], path[160];
 	bool parsed = aprsDecodePkg(pkg, aprs, aprsParse, src, sizeof(src), dst, sizeof(dst), path, sizeof(path));
 
-	char esc[320], buf[220], typeTxt[96], tbuf[40], title[16];
+	char esc[320], buf[220], typeTxt[128], tbuf[40], title[16];
 	struct tm tmv;
 	time_t tval = pkg.time;
 	localtime_r(&tval, &tmv);
 	strftime(tbuf, sizeof(tbuf), "%d/%m/%Y %H:%M:%S", &tmv);
 
-	snprintf(title, sizeof(title), "%s", (pkg.calsign[0] != '\0') ? pkg.calsign : src);
+	// Object/item packets are titled with the object/item name, and the station
+	// that transmitted it is shown as "VIA <callsign>" in the subtitle.
+	char objName[10];
+	objName[0] = '\0';
+	if (parsed && (aprs.packettype & (T_OBJECT | T_ITEM)) && aprs.srcname != NULL &&
+		aprs.srcname_len > 0 && aprs.srcname_len < sizeof(objName))
+	{
+		memcpy(objName, aprs.srcname, aprs.srcname_len);
+		objName[aprs.srcname_len] = '\0';
+	}
+	else if (pkg.object[0] != '\0')
+	{
+		snprintf(objName, sizeof(objName), "%s", pkg.object);
+	}
+	const char *viaCall = (pkg.calsign[0] != '\0') ? pkg.calsign : src;
+
+	snprintf(title, sizeof(title), "%s", (objName[0] != '\0') ? objName : viaCall);
 	aprsHtmlEscape(title, strlen(title), esc, sizeof(esc));
 
 	// Symbol icon, same file naming as the icons used by the LAST HEARD table.
@@ -13913,10 +13929,16 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 		else if (aprs.symbol[0] == '/')
 			snprintf(iconFile, sizeof(iconFile), "%d-1.png", symCode);
 	}
+	buf[0] = '\0';
+	if (objName[0] != '\0')
+	{
+		char viaTxt[24];
+		snprintf(viaTxt, sizeof(viaTxt), "VIA %s", viaCall);
+		aprsHtmlEscape(viaTxt, strlen(viaTxt), buf, sizeof(buf));
+	}
 	addf("<h1><img class='ico' src='http://aprs.nakhonthai.net/symbols/icons/%s' alt=''>%s</h1>"
 		 "<p class='sub'>%s%s%s</p>",
-		 iconFile, esc, tbuf,
-		 (pkg.object[0] != '\0') ? " - object " : "", (pkg.object[0] != '\0') ? pkg.object : "");
+		 iconFile, esc, tbuf, (objName[0] != '\0') ? " - " : "", buf);
 	add("<table>");
 	auto row = [&](const char *k, const char *v)
 	{
@@ -13952,6 +13974,8 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 		addType("Query");
 	if (aprs.packettype & T_THIRDPARTY)
 		addType("Third-party");
+	if (aprs.flags & F_B91TLM)
+		addType("Telemetry (Base-91)");
 	if (typeTxt[0] == '\0')
 		strcpy(typeTxt, "Other");
 	row("Type", typeTxt);
@@ -14064,8 +14088,31 @@ void handle_aprsinfo(AsyncWebServerRequest *request)
 			row("Weather", buf);
 	}
 
-	const char *rfSrc = (pkg.rfch == 2) ? "RF2" : "RF1";
-	if (pkg.rssi != 0.0F)
+	if (aprs.flags & F_B91TLM)
+	{
+		int n = snprintf(buf, sizeof(buf), "seq %u", aprs.telemetry.seq);
+		size_t used = (n > 0) ? (((size_t)n < sizeof(buf)) ? (size_t)n : sizeof(buf) - 1) : 0;
+		for (uint8_t ch = 0; ch < aprs.b91_ch && ch < 5 && (used + 16) < sizeof(buf); ch++)
+		{
+			n = snprintf(buf + used, sizeof(buf) - used, ", CH%u %.0f",
+						 (unsigned)(ch + 1), aprs.telemetry.val[ch]);
+			if (n > 0)
+				used += (size_t)n;
+			if (used >= sizeof(buf))
+			{
+				used = sizeof(buf) - 1;
+				break;
+			}
+		}
+		if (aprs.b91_bits && (used + 14) < sizeof(buf))
+			snprintf(buf + used, sizeof(buf) - used, ", BITS 0x%02X", aprs.telemetry.bits);
+		row("Telemetry", buf);
+	}
+
+	// rfch identifies the link that delivered the stored packet: 1 = RF1,
+	// 2 = RF2, 0 = APRS-IS/external TNC (no RF level was recorded).
+	const char *rfSrc = (pkg.rfch == 2) ? "RF2" : ((pkg.rfch == 0) ? "INET" : "RF1");
+	if (pkg.rfch != 0)
 		snprintf(buf, sizeof(buf), "%s - RSSI %.1f dBm, SNR %.1f, FreqErr %d Hz", rfSrc,
 				 pkg.rssi, pkg.snr, (int)pkg.freqErr);
 	else
