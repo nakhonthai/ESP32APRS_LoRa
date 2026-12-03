@@ -11796,6 +11796,7 @@ void taskNetwork(void *pvParameters)
 
             if (millis() > pingTimeout)
             {
+                bool wifiFlag=0,pppFlag=0;
                 pingTimeout = millis() + 600000;
                 if (wifiModeEffective() & WIFI_STA_FIX)
                 {
@@ -11804,10 +11805,12 @@ void taskNetwork(void *pvParameters)
                     wifiIP.fromString(String(WiFi.gatewayIP().toString()));
                     if (ping_start(wifiIP, 2, 0, 0, 10) == true)
                     {
-                        log_d("Ping WiFi Success!!\n");
+                        wifiFlag=1;
+                        log_d("Ping WiFi GW Success!!\n");
                     }
                     else
                     {
+                        wifiFlag=0;
                         log_d("Ping WiFi Fail!\n");
                         wifiConnection();
                     }
@@ -11852,14 +11855,35 @@ void taskNetwork(void *pvParameters)
                         log_d("Ping PPP to %s", PPP.localIP().toString().c_str());
                         if ((PPP.linkUp() == true) && (ping_start(PPP.localIP(), 2, 0, 0, 30) == true))
                         {
+                            pppFlag=1;
                             log_d("PPP Ping Success!!");
                         }
                         else
                         {
+                            pppFlag=0;
                             log_d("PPP Ping Fail!");
                             PPPOS_Start();
                             pppTimeout = millis() + (600 * 1000);
                         }
+                    }
+                }
+                IPAddress googleIP;
+                googleIP.fromString("8.8.8.8");
+                if (ping_start(googleIP, 2, 0, 0, 10) == true)
+                {
+                    log_d("Ping Google Success!!\n");
+                }
+                else
+                {
+                    log_d("Ping Google Fail!\n");
+                    if(wifiFlag==1)
+                    {
+                        wifiConnection();
+                    }
+                    if(pppFlag==1)
+                    {
+                        PPPOS_Start();
+                        pppTimeout = millis() + (600 * 1000);
                     }
                 }
 #endif

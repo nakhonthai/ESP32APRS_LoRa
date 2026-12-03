@@ -143,7 +143,7 @@ double getTempNTC(double Vout)
  * temperature.
  */
 #define FAN_PWM_PIN 41
-#define FAN_PWM_FREQ 25000 // above the audible range
+#define FAN_PWM_FREQ 1000 // above the audible range
 #define FAN_PWM_BITS 8     // 0..255 duty
 #define FAN_NTC_PIN 14
 #define FAN_TEMP_START_C 40.0F // start blowing above this temperature
@@ -170,6 +170,7 @@ static void fanSetDutyPct(uint8_t pct)
 {
     const uint32_t duty = ((uint32_t)pct * ((1U << FAN_PWM_BITS) - 1)) / 100U;
     ledcWrite(FAN_PWM_PIN, duty);
+    //log_d("Fan duty: %u%% -> %u/%u", (unsigned)pct, (unsigned)duty, (1U << FAN_PWM_BITS) - 1);
 }
 
 // Stops the fan (power save / sleep).
@@ -178,6 +179,7 @@ void fanStop()
     fanRunning = false;
     fanDutyPct = 0;
     ledcWrite(FAN_PWM_PIN, 0);
+    //log_d("Fan stopped.");
 }
 
 // Reads the NTC and updates the fan speed; call it from taskSensor().
@@ -193,7 +195,7 @@ void fanTask()
     if (mv < 50.0F || mv > 3250.0F)
         return;
 
-    fanTempC = (float)getTempNTC(mv);
+    fanTempC = (float)getTempNTC(mv); // offset to match the module temperature
     TempNTC = fanTempC;
 
     uint8_t pct = 0;
@@ -211,12 +213,24 @@ void fanTask()
         pct = FAN_DUTY_IDLE; // hysteresis: gentle airflow until the module cools down
     }
 
-    fanRunning = (pct != 0);
     if (pct != fanDutyPct)
     {
         fanDutyPct = pct;
-        fanSetDutyPct(pct);
-        log_d("Fan: %.1fC -> %u%%", fanTempC, (unsigned)pct);
+        if(pct < 50 && !fanRunning)
+        {
+            if(pct > FAN_DUTY_IDLE){
+                fanSetDutyPct(100);
+                delay(500); // give the fan a moment to start spinning before setting the actual duty
+                fanRunning = true;
+            }
+        }
+        if(pct <= FAN_DUTY_IDLE){
+            fanStop();
+        }else{
+            fanRunning = true;
+            fanSetDutyPct(pct);
+            log_d("Fan: %.1fC -> %u%%", fanTempC, (unsigned)pct);
+        }
     }
 }
 

@@ -3069,7 +3069,7 @@ void handle_radio(AsyncWebServerRequest *request)
 		String boostEnFlag = "";
 		if (config.rf_rx_boost)
 			boostEnFlag = "checked";
-		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"rxBoost\" value=\"OK\" " + boostEnFlag + "><span class=\"slider round\"></span></label> *<i>Support for SX126x only.</i></td>\n";
+		html += "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" name=\"rxBoost\" value=\"OK\" " + boostEnFlag + "><span class=\"slider round\"></span></label> [Internal LNA 2dB] *<i>Support for SX126x only.</i></td>\n";
 		html +=
 		"</tr>\n"
 		"<tr>\n"
