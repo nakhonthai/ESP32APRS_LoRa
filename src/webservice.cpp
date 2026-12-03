@@ -267,6 +267,14 @@ void setMainPage(AsyncWebServerRequest *request)
 		"}\n"
 		"});\n"
 		"}\n"
+		// Enable/disable every form control inside a group and dim it while off.
+		"function setGrpDisabled(id, dis) {\n"
+		"var g = document.getElementById(id);\n"
+		"if (!g) return;\n"
+		"var els = g.querySelectorAll('input,select,textarea');\n"
+		"for (var i = 0; i < els.length; i++) { els[i].disabled = dis; }\n"
+		"g.style.opacity = dis ? '0.65' : '1';\n"
+		"}\n"
 		"function selectTab(evt, tabName) {\n"
 		"var i, tabcontent, tablinks;\n"
 		"tablinks = document.getElementsByClassName(\"nav-tabs\");\n"
@@ -8559,7 +8567,13 @@ void handle_igate(AsyncWebServerRequest *request)
 		// Checkbox has been unchecked
 		strcat(html,
 		"document.getElementById(\"inet2rfFilterGrp\").disabled=true;\n"
-		"}\n}\n");
+		"}\n}\n"
+		"function onIgatePosSel() {\n"
+		"var gps = document.querySelector('input[name=\"igatePosSel\"][value=\"1\"]').checked;\n"
+		"setGrpDisabled('igateFixLatRow', gps);\n"
+		"setGrpDisabled('igateFixLonRow', gps);\n"
+		"setGrpDisabled('igateFixAltRow', gps);\n"
+		"}\n");
 
 		strcat(html,
 		"function selPrecision(idx) {\n"
@@ -8726,8 +8740,9 @@ void handle_igate(AsyncWebServerRequest *request)
 		const char *igatePosGPSFlag = config.igate_gps ? "checked=\"checked\"" : "";
 		const char *igatePos2RFFlag = config.igate_loc2rf ? "checked" : "";
 		const char *igatePos2INETFlag = config.igate_loc2inet ? "checked" : "";
+		const char *igateFixRowDis = config.igate_gps ? " disabled" : "";
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"igatePosSel\" value=\"0\" %s/>Fix <input type=\"radio\" name=\"igatePosSel\" value=\"1\" %s/>GPS </td></tr>\n", igatePosFixFlag, igatePosGPSFlag);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"igatePosSel\" value=\"0\" onclick=\"onIgatePosSel()\" %s/>Fix <input type=\"radio\" name=\"igatePosSel\" value=\"1\" onclick=\"onIgatePosSel()\" %s/>GPS </td></tr>\n", igatePosFixFlag, igatePosGPSFlag);
 		strcat(html, tempHtml);
 
 #ifdef RF2
@@ -8738,13 +8753,13 @@ void handle_igate(AsyncWebServerRequest *request)
 #endif
 		strcat(html, tempHtml);
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"igatePosLat\" name=\"igatePosLat\" type=\"number\" value=\"%.5f\" />degrees (positive for North, negative for South)</td></tr>\n", config.igate_lat);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"igateFixLatRow\"><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"igatePosLat\" name=\"igatePosLat\" type=\"number\" value=\"%.5f\"%s />degrees (positive for North, negative for South)</td></tr>\n", config.igate_lat, igateFixRowDis);
 		strcat(html, tempHtml);
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" id=\"igatePosLon\" name=\"igatePosLon\" type=\"number\" value=\"%.5f\" />degrees (positive for East, negative for West)</td></tr>\n", config.igate_lon);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"igateFixLonRow\"><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" id=\"igatePosLon\" name=\"igatePosLon\" type=\"number\" value=\"%.5f\"%s />degrees (positive for East, negative for West)</td></tr>\n", config.igate_lon, igateFixRowDis);
 		strcat(html, tempHtml);
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" id=\"igatePosAlt\" name=\"igatePosAlt\" type=\"number\" value=\"%.2f\" /> meter. *Value 0 is not send height</td></tr>\n", config.igate_alt);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"igateFixAltRow\"><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" id=\"igatePosAlt\" name=\"igatePosAlt\" type=\"number\" value=\"%.2f\"%s /> meter. *Value 0 is not send height</td></tr>\n", config.igate_alt, igateFixRowDis);
 		strcat(html, tempHtml);
 
 		strcat(html,
@@ -9011,7 +9026,8 @@ void handle_igate(AsyncWebServerRequest *request)
 		"<div><button class=\"button\" type='submit' id='submitIGATEfilter'  name=\"commitIGATEfilter\"> Apply Change </button></div>\n"
 		"<input type=\"hidden\" name=\"commitIGATEfilter\"/>\n"
 		"</td></tr></table><br />\n"
-		"</form><br />");
+		"</form>\n"
+		"<script type=\"text/javascript\">onIgatePosSel();</script><br />");
 
 		AsyncWebServerResponse *response = beginHtmlResponse(request, html, strlen(html));
 		response->addHeader("IGATE", "content");
@@ -9478,6 +9494,12 @@ void handle_digi(AsyncWebServerRequest *request)
 		"x = document.getElementsByName(\"offset\"+idx)[0].value;\n"
 		"document.getElementsByName(\"eqns\"+idx+\"c\")[0].value=x*(-1);\n"
 		"}\n"
+		"function onDigiPosSel() {\n"
+		"var gps = document.querySelector('input[name=\"digiPosSel\"][value=\"1\"]').checked;\n"
+		"setGrpDisabled('digiFixLatRow', gps);\n"
+		"setGrpDisabled('digiFixLonRow', gps);\n"
+		"setGrpDisabled('digiFixAltRow', gps);\n"
+		"}\n"
 		"</script>\n");
 
 		/************************ DIGI Mode **************************/
@@ -9627,7 +9649,8 @@ void handle_digi(AsyncWebServerRequest *request)
 			digiPos2RFFlag = "checked";
 		if (config.digi_loc2inet)
 			digiPos2INETFlag = "checked";
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"digiPosSel\" value=\"0\" %s/>Fix <input type=\"radio\" name=\"digiPosSel\" value=\"1\" %s/>GPS </td></tr>\n",
+		const char *digiFixRowDis = config.digi_gps ? " disabled" : "";
+		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"digiPosSel\" value=\"0\" onclick=\"onDigiPosSel()\" %s/>Fix <input type=\"radio\" name=\"digiPosSel\" value=\"1\" onclick=\"onDigiPosSel()\" %s/>GPS </td></tr>\n",
 				 digiPosFixFlag.c_str(), digiPosGPSFlag.c_str());
 		strcat(html, tempHtml);
 
@@ -9641,12 +9664,12 @@ void handle_digi(AsyncWebServerRequest *request)
 		#endif
 		strcat(html, tempHtml);
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"digiPosLat\" name=\"digiPosLat\" type=\"number\" value=\"%.5f\" />degrees (positive for North, negative for South)</td></tr>\n", config.digi_lat);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"digiFixLatRow\"><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"digiPosLat\" name=\"digiPosLat\" type=\"number\" value=\"%.5f\"%s />degrees (positive for North, negative for South)</td></tr>\n", config.digi_lat, digiFixRowDis);
 		strcat(html, tempHtml);
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" id=\"digiPosLon\" name=\"digiPosLon\" type=\"number\" value=\"%.5f\" />degrees (positive for East, negative for West)</td></tr>\n", config.digi_lon);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"digiFixLonRow\"><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" id=\"digiPosLon\" name=\"digiPosLon\" type=\"number\" value=\"%.5f\"%s />degrees (positive for East, negative for West)</td></tr>\n", config.digi_lon, digiFixRowDis);
 		strcat(html, tempHtml);
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" id=\"digiPosAlt\" name=\"digiPosAlt\" type=\"number\" value=\"%.2f\" /> meter. *Value 0 is not send height</td></tr>\n", config.digi_alt);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"digiFixAltRow\"><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" id=\"digiPosAlt\" name=\"digiPosAlt\" type=\"number\" value=\"%.2f\"%s /> meter. *Value 0 is not send height</td></tr>\n", config.digi_alt, digiFixRowDis);
 		strcat(html, tempHtml);
 		strcat(html,
 		"</table></td>"
@@ -9831,7 +9854,8 @@ void handle_digi(AsyncWebServerRequest *request)
 		"<div><button class=\"button\" type='submit' id='submitDIGI'  name=\"commitDIGI\"> Apply Change </button></div>\n"
 		"<input type=\"hidden\" name=\"commitDIGI\"/>\n"
 		"</td></tr></table><br />\n"
-		"</form><br />");
+		"</form>\n"
+		"<script type=\"text/javascript\">onDigiPosSel();</script><br />");
 
 		AsyncWebServerResponse *response = beginHtmlResponse(request, html, strlen(html));
 		response->addHeader("digi", "content");
@@ -10065,7 +10089,7 @@ void handle_wx(AsyncWebServerRequest *request)
 	else
 	{
 		// Allocate initial memory for HTML content
-		char tempHtml[300];
+		char tempHtml[512];
 		char *html = allocateStringMemory(32768); // Start with 8KB buffer
 		if (!html)
 		{
@@ -10092,6 +10116,15 @@ void handle_wx(AsyncWebServerRequest *request)
 		"}\n"
 		"});\n"
 		"});\n"
+		"</script>\n");
+		strcat(html,
+		"<script type=\"text/javascript\">\n"
+		"function onWxPosSel() {\n"
+		"var gps = document.querySelector('input[name=\"PosSel\"][value=\"1\"]').checked;\n"
+		"setGrpDisabled('wxFixLatRow', gps);\n"
+		"setGrpDisabled('wxFixLonRow', gps);\n"
+		"setGrpDisabled('wxFixAltRow', gps);\n"
+		"}\n"
 		"</script>\n");
 
 		/************************ WX Mode **************************/
@@ -10199,7 +10232,8 @@ void handle_wx(AsyncWebServerRequest *request)
 		if (config.wx_2inet)
 			Pos2INETFlag = "checked";
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"PosSel\" value=\"0\" %s/>Fix <input type=\"radio\" name=\"PosSel\" value=\"1\" %s/>GPS </td></tr>\n", PosFixFlag.c_str(), PosGPSFlag.c_str());
+		const char *wxFixRowDis = config.wx_gps ? " disabled" : "";
+		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"PosSel\" value=\"0\" onclick=\"onWxPosSel()\" %s/>Fix <input type=\"radio\" name=\"PosSel\" value=\"1\" onclick=\"onWxPosSel()\" %s/>GPS </td></tr>\n", PosFixFlag.c_str(), PosGPSFlag.c_str());
 		strcat(html, tempHtml);
 
 		#ifdef RF2
@@ -10210,12 +10244,12 @@ void handle_wx(AsyncWebServerRequest *request)
 		#endif
 		strcat(html, tempHtml);
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" name=\"PosLat\" type=\"number\" value=\"%.5f\" />degrees (positive for North, negative for South)</td></tr>\n", config.wx_lat);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"wxFixLatRow\"><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"wxPosLat\" name=\"PosLat\" type=\"number\" value=\"%.5f\"%s />degrees (positive for North, negative for South)</td></tr>\n", config.wx_lat, wxFixRowDis);
 		strcat(html, tempHtml);
 
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" name=\"PosLon\" type=\"number\" value=\"%.5f\" />degrees (positive for East, negative for West)</td></tr>\n", config.wx_lon);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"wxFixLonRow\"><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" id=\"wxPosLon\" name=\"PosLon\" type=\"number\" value=\"%.5f\"%s />degrees (positive for East, negative for West)</td></tr>\n", config.wx_lon, wxFixRowDis);
 		strcat(html, tempHtml);
-		snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" name=\"PosAlt\" type=\"number\" value=\"%.2f\" /> meter. *The altitude in meters(m) above sea level</td></tr>\n", config.wx_alt);
+		snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"wxFixAltRow\"><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" id=\"wxPosAlt\" name=\"PosAlt\" type=\"number\" value=\"%.2f\"%s /> meter. *The altitude in meters(m) above sea level</td></tr>\n", config.wx_alt, wxFixRowDis);
 		strcat(html, tempHtml);
 
 		strcat(html,
@@ -10309,7 +10343,8 @@ void handle_wx(AsyncWebServerRequest *request)
 		"<div><button class=\"button\" type='submit' id='submitWX'  name=\"commitWX\"> Apply Change </button></div>\n"
 		"<input type=\"hidden\" name=\"commitWX\"/>\n"
 		"</td></tr></table><br />\n"
-		"</form><br />");
+		"</form>\n"
+		"<script type=\"text/javascript\">onWxPosSel();</script><br />");
 
 		AsyncWebServerResponse *response = beginHtmlResponse(request, html, strlen(html));
 		response->addHeader("Weather", "content");
@@ -11639,6 +11674,8 @@ void handle_tracker(AsyncWebServerRequest *request)
 		"});\n"
 		"</script>\n<script type=\"text/javascript\">\n"
 		"function openWindowSymbol(sel) {\n"
+		"var sym = (sel==1) ? document.getElementById('moveSymbol') : ((sel==2) ? document.getElementById('stopSymbol') : document.getElementById('trackerSymbol'));\n"
+		"if (sym && sym.disabled) return;\n"
 		"var i, l, options = [{\n"
 		"value: 'first',\n"
 		"text: 'First'\n"
@@ -11668,16 +11705,19 @@ void handle_tracker(AsyncWebServerRequest *request)
 		"}else if(table==2){\n txttable.value='\\\\';\n}\n"
 		"imgicon.src = \"http://aprs.nakhonthai.net/symbols/icons/\"+symbol.toString()+'-'+table.toString()+'.png';\n"
 		"\n}\n"
-		"function onSmartCheck() {\n"
-		"if (document.querySelector('#smartBcnEnable').checked) {\n");
-	// Checkbox has been checked
-	strcat(html,
-		"document.getElementById(\"smartbcnGrp\").disabled=false;\n"
-		"} else {\n");
-	// Checkbox has been unchecked
-	strcat(html,
-		"document.getElementById(\"smartbcnGrp\").disabled=true;\n"
-		"}\n}\n");
+		"function onTrackerCheck() {\n"
+		"var smart = document.getElementById('smartBcnEnable').checked;\n"
+		"var gps = document.querySelector('input[name=\"trackerPosSel\"][value=\"1\"]').checked;\n"
+		// Smart beacon ON: interval and system icon are controlled by smart beacon,
+		// OFF: manual interval and system icon are used.
+		"document.getElementById('smartbcnGrp').disabled = !smart;\n"
+		"setGrpDisabled('trkIntervalRow', smart);\n"
+		"setGrpDisabled('trkSymbolRow', smart);\n"
+		// Location Fix: manual latitude/longitude/altitude, GPS: take from GPS.
+		"setGrpDisabled('trkFixLatRow', gps);\n"
+		"setGrpDisabled('trkFixLonRow', gps);\n"
+		"setGrpDisabled('trkFixAltRow', gps);\n"
+		"}\n");
 
 	strcat(html,
 		"function selPrecision(idx) {\n"
@@ -11789,7 +11829,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 	if (config.trk_smartbeacon)
 		strcpy(smartBcnEnFlag, "checked");
 
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" id=\"smartBcnEnable\" name=\"smartBcnEnable\" onclick=\"onSmartCheck()\" value=\"OK\" %s><span class=\"slider round\"></span></label><label style=\"vertical-align: bottom;font-size: 8pt;\"><i> *Switch use to smart beacon mode</i></label></td>\n", smartBcnEnFlag);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\"><label class=\"switch\"><input type=\"checkbox\" id=\"smartBcnEnable\" name=\"smartBcnEnable\" onclick=\"onTrackerCheck()\" value=\"OK\" %s><span class=\"slider round\"></span></label><label style=\"vertical-align: bottom;font-size: 8pt;\"><i> *Switch use to smart beacon mode</i></label></td>\n", smartBcnEnFlag);
 	strcat(html, tempHtml);
 	strcat(html,
 		"</tr>\n"
@@ -11874,7 +11914,9 @@ void handle_tracker(AsyncWebServerRequest *request)
 		"<td align=\"right\"><b>POSITION:</b></td>\n"
 		"<td align=\"center\">\n"
 		"<table>");
-	snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Interval:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"3600\" step=\"1\" id=\"trackerPosInv\" name=\"trackerPosInv\" type=\"number\" value=\"%d\" />Sec.</label></td></tr>", config.trk_interval);
+	const char *smartRowDis = config.trk_smartbeacon ? " disabled" : "";
+	const char *fixRowDis = config.trk_gps ? " disabled" : "";
+	snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"trkIntervalRow\"><td style=\"text-align: right;\">Interval:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"3600\" step=\"1\" id=\"trackerPosInv\" name=\"trackerPosInv\" type=\"number\" value=\"%d\"%s />Sec.</td></tr>", config.trk_interval, smartRowDis);
 	strcat(html, tempHtml);
 	char trackerPosFixFlag[20] = "";
 	char trackerPosGPSFlag[20] = "";
@@ -11884,26 +11926,26 @@ void handle_tracker(AsyncWebServerRequest *request)
 	else
 		strcpy(trackerPosFixFlag, "checked=\"checked\"");
 
-	snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"trackerPosSel\" value=\"0\" %s/>Fix <input type=\"radio\" name=\"trackerPosSel\" value=\"1\" %s/>GPS </td></tr>\n",
+	snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Location:</td><td style=\"text-align: left;\"><input type=\"radio\" name=\"trackerPosSel\" value=\"0\" onclick=\"onTrackerCheck()\" %s/>Fix <input type=\"radio\" name=\"trackerPosSel\" value=\"1\" onclick=\"onTrackerCheck()\" %s/>GPS </td></tr>\n",
 			 trackerPosFixFlag, trackerPosGPSFlag);
 	strcat(html, tempHtml);
 	strcat(html,
-		"<tr>\n"
+		"<tr id=\"trkSymbolRow\">\n"
 		"<td align=\"right\">Symbol Icon:</td>\n");
 	char table[5] = "1";
 	if (config.trk_symbol[0] == 47)
 		strcpy(table, "1");
 	if (config.trk_symbol[0] == 92)
 		strcpy(table, "2");
-	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"trackerTable\" name=\"trackerTable\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"trackerSymbol\" name=\"trackerSymbol\" type=\"text\" value=\"%c\" style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"trackerImgSymbol\" onclick=\"openWindowSymbol(0);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
-			 config.trk_symbol[0], config.trk_symbol[1], (int)config.trk_symbol[1], table);
+	snprintf(tempHtml, sizeof(tempHtml), "<td style=\"text-align: left;\">Table:<input maxlength=\"1\" size=\"1\" id=\"trackerTable\" name=\"trackerTable\" type=\"text\" value=\"%c\"%s style=\"background-color: rgb(97, 239, 170);\" /> Symbol:<input maxlength=\"1\" size=\"1\" id=\"trackerSymbol\" name=\"trackerSymbol\" type=\"text\" value=\"%c\"%s style=\"background-color: rgb(97, 239, 170);\" /> <img border=\"1\" style=\"vertical-align: middle;\" id=\"trackerImgSymbol\" onclick=\"openWindowSymbol(0);\" src=\"http://aprs.nakhonthai.net/symbols/icons/%d-%s.png\"> <i>*Click icon for select symbol</i></td>\n",
+			 config.trk_symbol[0], smartRowDis, config.trk_symbol[1], smartRowDis, (int)config.trk_symbol[1], table);
 	strcat(html, tempHtml);
 	strcat(html, "</tr>\n");
-	snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"trackerPosLat\" name=\"trackerPosLat\" type=\"number\" value=\"%.5f\" />degrees (positive for North, negative for South)</td></tr>\n", config.trk_lat);
+	snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"trkFixLatRow\"><td style=\"text-align: right;\">Latitude:</td><td style=\"text-align: left;\"><input min=\"-90\" max=\"90\" step=\"0.00001\" id=\"trackerPosLat\" name=\"trackerPosLat\" type=\"number\" value=\"%.5f\"%s />degrees (positive for North, negative for South)</td></tr>\n", config.trk_lat, fixRowDis);
 	strcat(html, tempHtml);
-	snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" id=\"trackerPosLon\" name=\"trackerPosLon\" type=\"number\" value=\"%.5f\" />degrees (positive for East, negative for West)</td></tr>\n", config.trk_lon);
+	snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"trkFixLonRow\"><td style=\"text-align: right;\">Longitude:</td><td style=\"text-align: left;\"><input min=\"-180\" max=\"180\" step=\"0.00001\" id=\"trackerPosLon\" name=\"trackerPosLon\" type=\"number\" value=\"%.5f\"%s />degrees (positive for East, negative for West)</td></tr>\n", config.trk_lon, fixRowDis);
 	strcat(html, tempHtml);
-	snprintf(tempHtml, sizeof(tempHtml), "<tr><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" id=\"trackerPosAlt\" name=\"trackerPosAlt\" type=\"number\" value=\"%.2f\" /> meter. *Value 0 is not send height</td></tr>\n", config.trk_alt);
+	snprintf(tempHtml, sizeof(tempHtml), "<tr id=\"trkFixAltRow\"><td style=\"text-align: right;\">Altitude:</td><td style=\"text-align: left;\"><input min=\"0\" max=\"10000\" step=\"0.1\" id=\"trackerPosAlt\" name=\"trackerPosAlt\" type=\"number\" value=\"%.2f\"%s /> meter. *Value 0 is not send height</td></tr>\n", config.trk_alt, fixRowDis);
 	strcat(html, tempHtml);
 	strcat(html,
 		"</table></td>"
@@ -12024,7 +12066,8 @@ void handle_tracker(AsyncWebServerRequest *request)
 		"<div><button class=\"button\" type='submit' id='submitTRACKER'  name=\"commitTRACKER\"> Apply Change </button></div>\n"
 		"<input type=\"hidden\" name=\"commitTRACKER\"/>\n"
 		"</td></tr></table><br />\n"
-		"</form><br />");
+		"</form>\n"
+		"<script type=\"text/javascript\">onTrackerCheck();</script><br />");
 
 	AsyncWebServerResponse *response = beginHtmlResponse(request, html, strlen(html));
 	response->addHeader("Tracker", "content");
