@@ -411,6 +411,15 @@ int getRawWx(char *strData)
         case WX_SOUND:
             getSensor(senType, &weather.sound, i, config.wx_sensor_avg[i]);
             break;
+        case WX_VBAT:
+            getSensor(senType, &weather.vbat, i, config.wx_sensor_avg[i]);
+            break;
+        case WX_IBAT:
+            getSensor(senType, &weather.ibat, i, config.wx_sensor_avg[i]);
+            break;
+        case WX_VSOLAR:
+            getSensor(senType, &weather.vsolar, i, config.wx_sensor_avg[i]);
+            break;
         }
         senType <<= 1;
     }
@@ -529,12 +538,23 @@ int getRawWx(char *strData)
     if (config.wx_flage & WX_BARO)
     {
         if (weather.visable & WX_BARO){
-            //* @param pressure - The current pressure in Pascals (Pa).
-            //* @param altitude - The altitude in meters (m) above sea level.
-            // Calculate the MSL pressure using the barometric formula
-            float pressure = weather.barometric * 100.0;
-            float mslPressure = pressure / pow(1 - (mslAltitude / 44330.0), 5.255);
-            sprintf(strtmp, "b%05u", (unsigned int)(mslPressure/10.0));
+            // weather.barometric is station pressure in hPa; mslAltitude is meters.
+            if ((config.wx_flage & WX_TEMP) && (weather.visable & WX_TEMP) &&
+                weather.temperature > -273.15F && weather.temperature < 537.0F)
+            {
+                // Reduce station pressure (hPa) to MSL pressure (hPa)
+                float pressure = weather.barometric;   // hPa
+                float tempC = weather.temperature;     // outdoor air temperature, adjust field name
+                float lapse = 0.0065f * mslAltitude;   // K
+
+                float mslPressure = pressure * powf(1.0f - lapse / (tempC + lapse + 273.15f), -5.257f);
+                // APRS b field is in tenths of hPa.
+                sprintf(strtmp, "b%05u", (unsigned int)(mslPressure * 10.0f));
+            }else{
+                float pressure = weather.barometric * 100.0;
+                float mslPressure = pressure / pow(1 - (mslAltitude / 44330.0), 5.255);
+                sprintf(strtmp, "b%05u", (unsigned int)(mslPressure/10.0));
+            }
         }else{
             sprintf(strtmp, "b.....");
         }
@@ -699,6 +719,47 @@ int getRawWx(char *strData)
         if (weather.visable & WX_HUMIDITY){
             if(weather.humidity>99.9F) weather.humidity=99.9F;
             sprintf(strtmp, "H%03u", (unsigned int)(weather.humidity*10.0F));
+            strcat(strData, strtmp);
+        }
+    }
+
+    if (config.wx_flage & WX_VBAT)
+    {
+        if (weather.visable & WX_VBAT){
+            // B field: battery voltage in mV (0000-9999)
+            float vbat = weather.vbat;
+            if (!isfinite(vbat) || vbat < 0.0F) vbat = 0.0F;
+            if (vbat > 99.99F) vbat = 99.99F;
+            sprintf(strtmp, "B%04u", (unsigned int)roundf(vbat * 100.0F));
+            strcat(strData, strtmp);
+        }
+    }
+
+    if (config.wx_flage & WX_IBAT)
+    {
+        if (weather.visable & WX_IBAT){
+            // I field: signed battery current in mA (+/-9999)
+            float ibat = weather.ibat;
+            if (!isfinite(ibat)) ibat = 0.0F;
+            if (ibat > 9999.0F) ibat = 9999.0F;
+            if (ibat < -9999.0F) ibat = -9999.0F;
+            int ibat_mA = (int)roundf(ibat);
+            if (ibat_mA < 0)
+                sprintf(strtmp, "I-%04d", -ibat_mA);
+            else
+                sprintf(strtmp, "I%04d", ibat_mA);
+            strcat(strData, strtmp);
+        }
+    }
+
+    if (config.wx_flage & WX_VSOLAR)
+    {
+        if (weather.visable & WX_VSOLAR){
+            // V field: solar voltage in mV (0000-9999)
+            float vsolar = weather.vsolar;
+            if (!isfinite(vsolar) || vsolar < 0.0F) vsolar = 0.0F;
+            if (vsolar > 99.99F) vsolar = 99.99F;
+            sprintf(strtmp, "V%04u", (unsigned int)roundf(vsolar * 100.0F));
             strcat(strData, strtmp);
         }
     }

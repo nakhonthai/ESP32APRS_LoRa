@@ -42,9 +42,9 @@
 #define WX_TVOC (1<<20)             //o TVOC (0~2000μg/m³)
 #define WX_UV (1<<21)               //u UV Index
 #define WX_SOUND (1<<22)            //n noise of sound Level dB
-#define WX_VBAT (1<<23)
-#define WX_IBAT (1<<24)
-#define WX_VSOLAR (1<<25)
+#define WX_VBAT (1<<23)             //B Battery Voltage (V)
+#define WX_IBAT (1<<24)             //I Battery Current (A)
+#define WX_VSOLAR (1<<25)           //V Solar cell Voltage (V)
 
 
 typedef struct Weather_Struct
@@ -59,7 +59,7 @@ typedef struct Weather_Struct
     float rain24hr;         // Rain collector (in mm.) Last 24 Hr
     float rainmidnight;     // Rain collector (in mm.) Sine Midnight (GMT+0)
     float humidity;         // Humidity 0-100%RH
-    float barometric;       // Barometric Pressure (in thenths of millibars/tenths of hPascal)
+    float barometric;       // Barometric pressure (hPa)
     uint16_t solar;         // Solar radiation/Luminosity (in watts per square meter) L=0-999,l=1000-9999 
     uint16_t snow;          // Snowfall (in mm.) in the last 24 hours
     float soil_temp;        // Soil Temperature (Celsius)
