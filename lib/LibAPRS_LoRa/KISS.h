@@ -8,6 +8,9 @@
 #define KISS_RX_WITH_FCS 0
 #endif
 
+// Two delimiters, one command byte and up to two bytes per body byte.
+constexpr size_t KISS_MAX_PACKET_LEN = 3 + 2 * AX25_MAX_FRAME_LEN;
+
 #define FEND 0xC0
 #define FESC 0xDB
 #define TFEND 0xDC

@@ -39,14 +39,14 @@ static size_t wrap(uint8_t *out, const uint8_t *body, size_t len)
 static bool checkPacket(const uint8_t *payload, size_t len)
 {
     // HS5TQA-1>APRS with UI control and no layer 3 protocol.
-    uint8_t body[64] = {0x82, 0xa0, 0xa4, 0xa6, 0x40, 0x40, 0x60,
+    uint8_t body[AX25_MAX_FRAME_LEN] = {0x82, 0xa0, 0xa4, 0xa6, 0x40, 0x40, 0x60,
                         0x90, 0xa6, 0x6a, 0xa8, 0xa2, 0x82, 0x63, 0x03, 0xf0};
     memcpy(body + 16, payload, len);
     const size_t bodyLen = 16 + len;
     const uint16_t fcs = fcs_calc(body, bodyLen);
     body[bodyLen] = fcs & 0xff;
     body[bodyLen + 1] = fcs >> 8;
-    uint8_t input[132], output[132], expected[132];
+    uint8_t input[KISS_MAX_PACKET_LEN], output[KISS_MAX_PACKET_LEN], expected[KISS_MAX_PACKET_LEN];
     const size_t expectedLen = wrap(expected, body, bodyLen);
 #if KISS_RX_WITH_FCS
     const size_t inputLen = wrap(input, body, bodyLen + 2);
@@ -96,6 +96,13 @@ bool runKissTests()
     CHECK(checkPacket(status, 1));
     CHECK(checkPacket(status, 0));
     CHECK(checkPacket(escaped, sizeof(escaped)));
+    static uint8_t full[AX25_MAX_INFO_LEN];
+    for (size_t i = 0; i < sizeof(full); ++i)
+        full[i] = i % 2 ? FESC : FEND;
+    kiss_serial(FEND);
+    kiss_serial(FEND);
+    CHECK(checkPacket(full, sizeof(full)));
+    CHECK(checkPacket(status, sizeof(status) - 1));
     return true;
 }
 

@@ -9871,7 +9871,7 @@ void taskAPRS(void *pvParameters)
                     if (config.ext_tnc_mode == 1)
                     {
                         // KISS MODE
-                        uint8_t pkg[500];
+                        uint8_t pkg[KISS_MAX_PACKET_LEN];
                         int sz = kiss_wrapper(pkg);
                         if (config.ext_tnc_channel == 1)
                         {
@@ -9936,7 +9936,7 @@ void taskAPRS(void *pvParameters)
                 }
                 else if (config.bt_mode == 2)
                 { // KISS
-                    uint8_t pkg[500];
+                    uint8_t pkg[KISS_MAX_PACKET_LEN];
                     int sz = kiss_wrapper(pkg);
 #if defined(CONFIG_IDF_TARGET_ESP32) && !defined(CONFIG_IDF_TARGET_ESP32C6)
                     SerialBT.write(pkg, sz);
