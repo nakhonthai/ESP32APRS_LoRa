@@ -28,6 +28,7 @@ struct Parse { unsigned passCode(const char *) { return 123; } } aprsParse;
 static std::string input, output;
 static bool online = false, accept = false, shortWrite = false;
 static int attempts;
+static size_t budget = SIZE_MAX;
 class WiFiClient {
 public:
     bool connect(const char *, int, int) { ++attempts; return online = accept; }
@@ -42,6 +43,8 @@ public:
     size_t write(const uint8_t *data, size_t len) {
         assert(online);
         if (shortWrite) --len;
+        if (len > budget) len = budget;
+        budget -= len;
         output.append((const char *)data, len);
         return len;
     }
@@ -51,6 +54,61 @@ using TaskHandle_t = int *;
 static int deleted;
 static void vTaskDelete(TaskHandle_t t) { assert(t); ++deleted; }
 #include "link.inc"
+// NetworkClient::write returns a byte count. Check every possible count
+// across the two calls (payload, CRLF), including a complete write.
+static void checkWriteCounts()
+{
+    using Event = AprsIsSession::Event;
+    const std::string login = "user HS5TQA-10 pass 123 vers ESP32APRS_LoRa V1.0x filter r/12/101/25\r\n";
+    char raw[300]{};
+    shortWrite = false;
+    for (size_t n = 0; n < login.size(); ++n)
+    {
+        AprsIsLink link;
+        output.clear();
+        budget = n;
+        link.poll(raw);
+        input = "# aprsc 2.1\r\n";
+        link.poll(raw);
+        assert(output == login.substr(0, n));
+        assert(!online && !link.receiving() && !link.writeLine("next"));
+    }
+    unsigned cases = 0;
+    for (size_t len = 1; len <= 510; ++len)
+    {
+        const std::string payload(len, 'A');
+        const std::string expected = payload + "\r\n";
+        for (size_t n = 0; n <= expected.size(); ++n)
+        {
+            AprsIsLink link;
+            budget = login.size();
+            output.clear();
+            link.poll(raw);
+            input = "# aprsc 2.1\r\n";
+            link.poll(raw);
+            assert(output == login && !link.connected());
+            input = "# logresp HS5TQA-10 verified, server T2TEST\r\n";
+            assert(link.poll(raw) == Event::Verified);
+            budget = n;
+            output.clear();
+            const bool complete = n == expected.size();
+            assert(link.writeLine(payload.c_str(), len) == complete);
+            assert(output == expected.substr(0, n));
+            assert(link.connected() == complete);
+            if (!complete)
+            {
+                budget = SIZE_MAX;
+                assert(!link.writeLine("next") && output == expected.substr(0, n));
+                link.poll(raw);
+                assert(!online);
+            }
+            ++cases;
+        }
+    }
+    printf("Exact byte counts passed: %zu incomplete logins, %u payload/CRLF cases\n",
+           login.size(), cases);
+}
+
 int main()
 {
     using Event = AprsIsSession::Event;
@@ -85,7 +143,8 @@ int main()
     assert(link.poll(raw) != Event::Packet);
     assert(link.poll(raw) == Event::Packet && !strcmp(raw, "W1AW>APRS:>next"));
     shortWrite = true;
-    assert(!link.writeLine("line") && !link.connected());
+    output.clear();
+    assert(!link.writeLine("line") && !link.connected() && output == "lin");
     link.poll(raw);
     assert(!online);
     now += 5000;
@@ -112,6 +171,7 @@ int main()
     input = "# aprsc 2.1\r\n";
     link.poll(raw);
     assert(!online && !link.connected());
+    checkWriteCounts();
     puts("Read-only login, Mode B busy/deferred deletion, wake and short login passed");
-    puts("Offline TCP link passed: retry, partial banner, login, gate, split RX, long line, short write");
+    puts("Offline TCP link passed: retry, split banner, login, gate, split RX, long line, short write");
 }
