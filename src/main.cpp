@@ -10,6 +10,7 @@
 #include <Arduino.h>
 #include <esp_task_wdt.h>
 #include "main.h"
+#include "millis_timer.h"
 #include <LibAPRSesp.h>
 #include <limits.h>
 #include <KISS.h>
@@ -3903,7 +3904,7 @@ void defaultConfig()
     // saveConfiguration("/default.cfg",config);
 }
 
-unsigned long NTP_Timeout;
+static MillisTimer ntpTimer;
 unsigned long pingTimeout;
 
 bool psramBusy = false;
@@ -5036,7 +5037,7 @@ static void *allocPreferPsram(size_t size)
 }
 
 bool AFSKInitAct = false;
-unsigned long timeTask;
+static MillisTimer maintenanceTimer;
 void setup()
 {
     i2c0_mutex = xSemaphoreCreateMutex();
@@ -5824,7 +5825,7 @@ void setup()
     attachInterrupt(ROTARY_ENCODER_B_PIN, doEncoder, CHANGE);
 #endif
 
-    timeTask = millis() + 10000;
+    maintenanceTimer.restart(millis(), 10000);
     upTimeStamp = millis() / 1000;
     autoResetTimeout = millis() + ((long)config.reset_timeout * 60000);
 
@@ -7192,15 +7193,16 @@ void logTaskStacks()
 
 void loop()
 {
-    if (millis() > timeTask)
+    const uint32_t maintenanceNowMs = millis();
+    if (maintenanceTimer.due(maintenanceNowMs))
     {
-        static unsigned long stackLogTimeout = 0;
-        if (millis() > stackLogTimeout)
+        maintenanceTimer.restart(maintenanceNowMs, 10000);
+        static MillisTimer stackLogTimer;
+        if (stackLogTimer.due(maintenanceNowMs))
         {
-            stackLogTimeout = millis() + 60000;
+            stackLogTimer.restart(maintenanceNowMs, 60000);
             logTaskStacks();
         }
-        timeTask = millis() + 10000; // ⏱️ เช็คทุกๆ 10 วินาที
         VbatRead=true;
         VBat_Flag=false;
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
@@ -10971,7 +10973,7 @@ void wifiConnection()
     {
         wifiDisCount = 0;
         pingTimeout = millis() + 60000;
-        NTP_Timeout = millis() + 2000;
+        ntpTimer.restart(millis(), 2000);
         wifiTrackCurrentAP();
     }
 }
@@ -11597,9 +11599,10 @@ void taskNetwork(void *pvParameters)
 #endif
         {
             // config.pwr_sleep_activate |= ACTIVATE_WIFI;
-            if (millis() > NTP_Timeout)
+            const uint32_t ntpNowMs = millis();
+            if (ntpTimer.due(ntpNowMs))
             {
-                NTP_Timeout = millis() + 86400000;
+                ntpTimer.restart(ntpNowMs, 86400000);
 // setSyncProvider(getNtpTime);
 #if (CORE_DEBUG_LEVEL > 0)
                 log_d("Contacting Time Server\n");
@@ -11648,7 +11651,7 @@ void taskNetwork(void *pvParameters)
                 }
                 else
                 {
-                    NTP_Timeout = millis() + 5000;
+                    ntpTimer.restart(millis(), 5000);
                 }
             }
 
