@@ -8,6 +8,7 @@
 */
 
 #include <Arduino.h>
+#include <freertos/queue.h>
 #include <esp_task_wdt.h>
 #include "main.h"
 #include <LibAPRSesp.h>
@@ -466,7 +467,28 @@ long autoResetTimeout = 0;
 
 cppQueue PacketBuffer(sizeof(rxPkgType), 5, IMPLEMENTATION); // Instantiate queue
 #if defined OLED || defined ST7735_160x80
-cppQueue dispBuffer(300, 3, IMPLEMENTATION);
+struct DisplayPacket
+{
+    char text[300];
+};
+
+static QueueHandle_t dispBuffer = nullptr;
+
+// RF and APRS-IS can run on different cores. Queue an owned, terminated copy
+// and drop the newest popup without blocking either producer when full.
+static void pushRxDisp(const char *line, size_t length)
+{
+    if (!dispBuffer)
+        return;
+
+    DisplayPacket packet = {};
+    if (length >= sizeof(packet.text))
+        length = sizeof(packet.text) - 1;
+    memcpy(packet.text, line, length);
+    if (xQueueSend(dispBuffer, &packet, 0) != pdPASS)
+        log_v("RX display queue full");
+}
+
 cppQueue queTxDisp(sizeof(txDisp), 5, IMPLEMENTATION); // Instantiate queue
 
 void pushTxDisp(uint8_t ch, const char *name, char *info)
@@ -5041,6 +5063,14 @@ void setup()
 {
     i2c0_mutex = xSemaphoreCreateMutex();
     i2c1_mutex = xSemaphoreCreateMutex();
+#if defined OLED || defined ST7735_160x80
+    static constexpr UBaseType_t displayDepth = 3;
+    static StaticQueue_t displayQueue;
+    static uint8_t displayStorage[displayDepth * sizeof(DisplayPacket)];
+    dispBuffer = xQueueCreateStatic(displayDepth, sizeof(DisplayPacket), displayStorage, &displayQueue);
+    if (!dispBuffer)
+        log_e("RX display queue unavailable");
+#endif
     // pinMode(19,INPUT);
     // pinMode(20,INPUT);
     //  byte *ptr;
@@ -7539,16 +7569,15 @@ void loop()
     // Popup Display
     if ((config.oled_enable == true) && (save_mode == false))
     {
-        if (dispBuffer.getCount() > 0)
+        if (dispBuffer && uxQueueMessagesWaiting(dispBuffer) > 0)
         {
             if (millis() > timeHalfSec)
             {
                 if (xSemaphoreTake(i2c0_mutex, pdMS_TO_TICKS(200)) == pdTRUE)
                 {
-                    char tnc2[300];
-                    dispBuffer.pop(&tnc2);
-                    // log_d("dispWindow info=%s",tnc2);
-                    dispWindow(String(tnc2), 0, false);
+                    DisplayPacket packet;
+                    if (xQueueReceive(dispBuffer, &packet, 0) == pdPASS)
+                        dispWindow(String(packet.text), 0, false);
                     xSemaphoreGive(i2c0_mutex);
                 }
                 timeHalfSec = millis() + (config.dispDelay * 1000);
@@ -9978,18 +10007,8 @@ void taskAPRS(void *pvParameters)
                     int idx = pkgListUpdate(call, rawP, type, 0, &rxInfo);
 
 #if defined OLED || defined ST7735_160x80
-                    if (idx > -1)
-                    {
-
-                        if (config.rx_display && config.dispRF && (type & config.dispFilter))
-                        {
-                            if (!dispBuffer.isFull())
-                            {
-                                dispBuffer.push(rawP);
-                                // log_d("RF_putQueueDisp:[pkgList_idx=%d,Type=%d RAW:%s] %s\n", idx, type, call, rawP);
-                            }
-                        }
-                    }
+                    if (idx >= 0 && config.rx_display && config.dispRF && (type & config.dispFilter))
+                        pushRxDisp(rawP, tnc2.length());
 #endif
                     free(rawP);
                 }
@@ -11727,22 +11746,8 @@ void taskNetwork(void *pvParameters)
                             }
                             int idx = pkgListUpdate(srcCall, raw, type, 1);
 #if defined OLED || defined ST7735_160x80
-                            if (idx > -1)
-                            {
-                                // Put queue affter filter for display popup
-                                if (config.rx_display && config.dispINET && (type & config.dispFilter))
-                                {
-                                    if (!dispBuffer.isFull())
-                                    {
-                                        log_d("INET_dispBuffer is FULL");
-                                    }
-                                    else
-                                    {
-                                        dispBuffer.push(raw);
-                                        log_d("INET_putQueueDisp:[pkgList_idx=%d/queue=%d,Type=%d] %s\n", idx, dispBuffer.getCount(), type, srcCall);
-                                    }
-                                }
-                            }
+                            if (idx >= 0 && config.rx_display && config.dispINET && (type & config.dispFilter))
+                                pushRxDisp(raw, rawSize);
 #endif
                             // INET2RF affter filter
                             if (config.inet2rf)
