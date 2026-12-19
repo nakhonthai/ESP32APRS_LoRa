@@ -10,191 +10,80 @@
 
 #include "igate.h"
 
-extern WiFiClient aprsClient;
 extern Configuration config;
-extern statusType status;
 
-int igateProcess(AX25Msg &Packet)
+static bool gatePathAllowed(const AX25Msg &packet)
 {
-    int idx;
-    String header;
-
-    if (Packet.len < 2)
+    for (int i = 0; i < packet.rpt_count; ++i)
     {
-        status.dropCount++;
-        return 0; // NO INFO DATA
+        const char *call = packet.rpt_list[i].call;
+        if (!strncmp(call, "RFONLY", 6) || !strncmp(call, "TCPIP", 5) ||
+            !strncmp(call, "qA", 2) || !strncmp(call, "NOGATE", 6))
+            return false;
+
+        // The AX.25 decoder stores the H bit separately from the callsign.
+        // Only the matching satellite hop can satisfy the repeat requirement.
+        if (!(packet.rpt_flags & (1u << i)) &&
+            (!strncmp(call, "RS0ISS", 6) || !strncmp(call, "YBOX", 4) ||
+             !strncmp(call, "YBSAT", 5) || !strncmp(call, "PSAT", 4) ||
+             !strncmp(call, "W3ADO", 5) || !strncmp(call, "BJ1SI", 5)))
+            return false;
     }
+    return true;
+}
 
-    for (idx = 0; idx < Packet.rpt_count; idx++)
+static bool appendAddress(String &line, const char *call, uint8_t ssid)
+{
+    return line.concat(call) && (!ssid || (line.concat('-') && line.concat(ssid)));
+}
+
+// taskAPRS owns the counters for both filter rejections and enqueue results.
+int igateProcess(AX25Msg &packet)
+{
+    if (packet.len < 2 || packet.len > sizeof(packet.info) ||
+        packet.rpt_count > AX25_MAX_RPT || !gatePathAllowed(packet))
+        return 0;
+
+    // Reserve one complete TNC2 line, leaving space for the queue's terminator.
+    constexpr size_t maxLine = sizeof(txQueueType::Info) - 1;
+    String line;
+    if (!line.reserve(maxLine) ||
+        !appendAddress(line, packet.src.call, packet.src.ssid) ||
+        !line.concat('>') || !appendAddress(line, packet.dst.call, packet.dst.ssid))
+        return 0;
+
+    for (int i = 0; i < packet.rpt_count; ++i)
     {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "RFONLY", 6))
-        {
-            status.dropCount++;
+        const AX25Call &hop = packet.rpt_list[i];
+        if (!line.concat(',') || !appendAddress(line, hop.call, hop.ssid))
             return 0;
-        }
-    }
-
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "TCPIP", 5))
-        {
-            status.dropCount++;
+        if ((packet.rpt_flags & (1u << i)) && !line.concat('*'))
             return 0;
-        }
     }
 
-    for (idx = 0; idx < Packet.rpt_count; idx++)
+    const bool useObject = strlen(config.igate_object) >= 3;
+    if (!line.concat(",qAR,") ||
+        !appendAddress(line, useObject ? config.igate_object : config.igate_mycall,
+                       useObject ? 0 : config.igate_ssid) ||
+        !line.concat(':'))
+        return 0;
+
+    // Copy payload runs without CR/LF. The network writer supplies the line ending.
+    size_t start = 0;
+    for (size_t i = 0; i <= packet.len; ++i)
     {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "qA", 2))
-        {
-            status.dropCount++;
+        if (i < packet.len && packet.info[i] != '\r' && packet.info[i] != '\n')
+            continue;
+
+        const size_t count = i - start;
+        if (line.length() + count > maxLine ||
+            (count && !line.concat(reinterpret_cast<const char *>(packet.info + start), count)))
             return 0;
-        }
+        start = i + 1;
     }
 
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "NOGATE", 6))
-        {
-            status.dropCount++;
-            return 0;
-        }
-    }
-
-    // NONE Repeat from sattelite repeater
-    for (idx = 0; idx < Packet.rpt_count; idx++)
-    {
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "RS0ISS", 6)) // Repeat from ISS
-        {
-            if (strchr(&Packet.rpt_list[idx].call[5], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "YBOX", 4)) // Repeat from LAPAN-A2
-        {
-            if (strchr(&Packet.rpt_list[idx].call[3], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "YBSAT", 5)) // Repeat from LAPAN-A2
-        {
-            if (strchr(&Packet.rpt_list[idx].call[4], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "PSAT", 4)) // Repeat from PSAT2-1
-        {
-            if (strchr(&Packet.rpt_list[idx].call[3], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "W3ADO", 5)) // Repeat from PCSAT-1
-        {
-            if (strchr(&Packet.rpt_list[idx].call[4], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-        if (!strncmp(&Packet.rpt_list[idx].call[0], "BJ1SI", 5)) // Repeat from LilacSat-2
-        {
-            if (strchr(&Packet.rpt_list[idx].call[4], '*') == NULL)
-            {
-                status.dropCount++;
-                return 0;
-            }
-        }
-    }
-
-    header = String(Packet.src.call);
-    if (Packet.src.ssid > 0)
-    {
-        header += String(F("-"));
-        header += String(Packet.src.ssid);
-    }
-    header += String(F(">"));
-    header += String(Packet.dst.call);
-    if (Packet.dst.ssid > 0)
-    {
-        header += String(F("-"));
-        header += String(Packet.dst.ssid);
-    }
-
-    // Add Path
-    for (int i = 0; i < Packet.rpt_count; i++)
-    {
-        header += String(",");
-        header += String(Packet.rpt_list[i].call);
-        if (Packet.rpt_list[i].ssid > 0)
-        {
-            header += String("-");
-            header += String(Packet.rpt_list[i].ssid);
-        }
-        if (Packet.rpt_flags & (1 << i))
-            header += "*";
-    }
-
-    if (strlen((const char *)config.igate_object) >= 3)
-    {
-        // header += "," + String(config.igate_mycall);
-        // if (config.igate_ssid > 0)
-        // {
-        //     header += String(F("-"));
-        //     header += String(config.igate_ssid);
-        // }
-        header += ",qAR," + String(config.igate_object);
-    }
-    else
-    {
-        // Add qAR,callSSID: qAR - Packet is placed on APRS-IS by an IGate from RF
-        header += String(F(",qAR,"));
-        header += String(config.igate_mycall);
-        if (config.igate_ssid > 0)
-        {
-            header += String(F("-"));
-            header += String(config.igate_ssid);
-        }
-    }
-
-    // Add Information
-    header += String(F(":"));
-    char *Raw = (char*)calloc(300,sizeof(char));
-    if (Raw)
-    {
-        memset(Raw, 0, 300); // Clear frame packet
-        size_t hSize = header.length();
-        memcpy(&Raw[0], header.c_str(), hSize);           // Copy header to frame packet
-        memcpy(&Raw[hSize], &Packet.info[0], Packet.len); // Copy info to frame packet
-        char *ptr = &Raw[0];
-        int i, rmv = 0;
-        // Remove CR,LF in frame packet
-        for (i = 0; i < (hSize + Packet.len - rmv); i++)
-        {
-            if ((Raw[i] == '\r') || (Raw[i] == '\n'))
-            {
-                ptr++;
-                rmv++;
-            }
-            else
-            {
-                Raw[i] = *ptr++;
-            }
-        }
-        Raw[i] = 0;
-        log_d("RF2INET: %s", Raw);
-        pkgTxPush(Raw, i, 0,INET_CHANNEL);
-        // aprsClient.write(&Raw[0], i); // Send binary frame packet to APRS-IS (aprsc)
-        // aprsClient.write("\r\n");     // Send CR LF the end frame packet
-        //status.txCount++;
-        free(Raw);
-    }
+    if (!pkgTxPush(line.c_str(), line.length(), 0, INET_CHANNEL))
+        return 0;
+    log_d("RF2INET: %s", line.c_str());
     return 1;
 }
