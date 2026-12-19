@@ -150,7 +150,7 @@ String handleATCommand(String cmd)
         cmd.remove(0, 8);
         cmd.replace("\"", "");
         char strTime[20];
-        strncpy(strTime, cmd.c_str(), sizeof(strTime));
+        strlcpy(strTime, cmd.c_str(), sizeof(strTime));
         String date = getValue(strTime, ' ', 0);
         String time = getValue(strTime, ' ', 1);
         int yyyy = getValue(date, '-', 0).toInt();
@@ -246,7 +246,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(0).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[0].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[0].wifi_ssid));
+        strlcpy(config.wifi_sta[0].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[0].wifi_ssid));
         return "OK";
     }
     else if (cmd == "AT+WIFI0PASS?")
@@ -255,7 +255,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(0).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[0].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[0].wifi_pass));
+        strlcpy(config.wifi_sta[0].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[0].wifi_pass));
         return "OK";
     }
 
@@ -278,7 +278,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(1).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[1].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[1].wifi_ssid));
+        strlcpy(config.wifi_sta[1].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[1].wifi_ssid));
         return "OK";
     }
     else if (cmd == "AT+WIFI1PASS?")
@@ -287,7 +287,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(1).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[1].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[1].wifi_pass));
+        strlcpy(config.wifi_sta[1].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[1].wifi_pass));
         return "OK";
     }
 
@@ -310,7 +310,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(2).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[2].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[2].wifi_ssid));
+        strlcpy(config.wifi_sta[2].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[2].wifi_ssid));
         return "OK";
     }
     else if (cmd == "AT+WIFI2PASS?")
@@ -319,7 +319,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(2).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[2].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[2].wifi_pass));
+        strlcpy(config.wifi_sta[2].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[2].wifi_pass));
         return "OK";
     }
 
@@ -342,7 +342,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(3).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[3].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[3].wifi_ssid));
+        strlcpy(config.wifi_sta[3].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[3].wifi_ssid));
         return "OK";
     }
     else if (cmd == "AT+WIFI3PASS?")
@@ -351,7 +351,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(3).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[3].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[3].wifi_pass));
+        strlcpy(config.wifi_sta[3].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[3].wifi_pass));
         return "OK";
     }
 
@@ -374,7 +374,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(4).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[4].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[4].wifi_ssid));
+        strlcpy(config.wifi_sta[4].wifi_ssid, cmd.c_str(), sizeof(config.wifi_sta[4].wifi_ssid));
         return "OK";
     }
     else if (cmd == "AT+WIFI4PASS?")
@@ -383,7 +383,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13 + String(4).length());
         cmd.replace("\"", "");
-        strncpy(config.wifi_sta[4].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[4].wifi_pass));
+        strlcpy(config.wifi_sta[4].wifi_pass, cmd.c_str(), sizeof(config.wifi_sta[4].wifi_pass));
         return "OK";
     }
 
@@ -401,7 +401,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.wifi_ap_ssid, cmd.c_str(), sizeof(config.wifi_ap_ssid));
+        strlcpy(config.wifi_ap_ssid, cmd.c_str(), sizeof(config.wifi_ap_ssid));
         return "OK";
     }
 
@@ -411,7 +411,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.wifi_ap_pass, cmd.c_str(), sizeof(config.wifi_ap_pass));
+        strlcpy(config.wifi_ap_pass, cmd.c_str(), sizeof(config.wifi_ap_pass));
         return "OK";
     }
 
@@ -456,7 +456,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 11);
         cmd.replace("\"", "");
-        strncpy(config.bt_name, cmd.c_str(), sizeof(config.bt_name));
+        strlcpy(config.bt_name, cmd.c_str(), sizeof(config.bt_name));
         return "OK";
     }
 
@@ -483,7 +483,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 11);
         cmd.replace("\"", "");
-        strncpy(config.bt_uuid, cmd.c_str(), sizeof(config.bt_uuid));
+        strlcpy(config.bt_uuid, cmd.c_str(), sizeof(config.bt_uuid));
         return "OK";
     }
 
@@ -493,7 +493,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.bt_uuid_rx, cmd.c_str(), sizeof(config.bt_uuid_rx));
+        strlcpy(config.bt_uuid_rx, cmd.c_str(), sizeof(config.bt_uuid_rx));
         return "OK";
     }
 
@@ -503,7 +503,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.bt_uuid_tx, cmd.c_str(), sizeof(config.bt_uuid_tx));
+        strlcpy(config.bt_uuid_tx, cmd.c_str(), sizeof(config.bt_uuid_tx));
         return "OK";
     }
 
@@ -942,7 +942,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.igate_mycall, cmd.c_str(), sizeof(config.igate_mycall));
+        strlcpy(config.igate_mycall, cmd.c_str(), sizeof(config.igate_mycall));
         return "OK";
     }
 
@@ -952,7 +952,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.igate_host, cmd.c_str(), sizeof(config.igate_host));
+        strlcpy(config.igate_host, cmd.c_str(), sizeof(config.igate_host));
         return "OK";
     }
 
@@ -962,7 +962,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 18);
         cmd.replace("\"", "");
-        strncpy(config.igate_moniCall, cmd.c_str(), sizeof(config.igate_moniCall));
+        strlcpy(config.igate_moniCall, cmd.c_str(), sizeof(config.igate_moniCall));
         return "OK";
     }
 
@@ -972,7 +972,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.igate_filter, cmd.c_str(), sizeof(config.igate_filter));
+        strlcpy(config.igate_filter, cmd.c_str(), sizeof(config.igate_filter));
         return "OK";
     }
 
@@ -1053,7 +1053,8 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.igate_symbol, cmd.c_str(), sizeof(config.igate_symbol));
+        memset(config.igate_symbol, 0, sizeof(config.igate_symbol));
+        strlcpy(config.igate_symbol, cmd.c_str(), sizeof(config.igate_symbol));
         return "OK";
     }
 
@@ -1063,7 +1064,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.igate_object, cmd.c_str(), sizeof(config.igate_object));
+        strlcpy(config.igate_object, cmd.c_str(), sizeof(config.igate_object));
         return "OK";
     }
 
@@ -1073,7 +1074,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13);
         cmd.replace("\"", "");
-        strncpy(config.igate_phg, cmd.c_str(), sizeof(config.igate_phg));
+        strlcpy(config.igate_phg, cmd.c_str(), sizeof(config.igate_phg));
         return "OK";
     }
 
@@ -1091,7 +1092,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 17);
         cmd.replace("\"", "");
-        strncpy(config.igate_comment, cmd.c_str(), sizeof(config.igate_comment));
+        strlcpy(config.igate_comment, cmd.c_str(), sizeof(config.igate_comment));
         return "OK";
     }
 
@@ -1109,7 +1110,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.igate_status, cmd.c_str(), sizeof(config.igate_status));
+        strlcpy(config.igate_status, cmd.c_str(), sizeof(config.igate_status));
         return "OK";
     }
 
@@ -1192,7 +1193,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 15);
         cmd.replace("\"", "");
-        strncpy(config.digi_mycall, cmd.c_str(), sizeof(config.digi_mycall));
+        strlcpy(config.digi_mycall, cmd.c_str(), sizeof(config.digi_mycall));
         return "OK";
     }
 
@@ -1284,7 +1285,8 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 15);
         cmd.replace("\"", "");
-        strncpy(config.digi_symbol, cmd.c_str(), sizeof(config.digi_symbol));
+        memset(config.digi_symbol, 0, sizeof(config.digi_symbol));
+        strlcpy(config.digi_symbol, cmd.c_str(), sizeof(config.digi_symbol));
         return "OK";
     }
 
@@ -1294,7 +1296,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 12);
         cmd.replace("\"", "");
-        strncpy(config.digi_phg, cmd.c_str(), sizeof(config.digi_phg));
+        strlcpy(config.digi_phg, cmd.c_str(), sizeof(config.digi_phg));
         return "OK";
     }
 
@@ -1304,7 +1306,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.digi_comment, cmd.c_str(), sizeof(config.digi_comment));
+        strlcpy(config.digi_comment, cmd.c_str(), sizeof(config.digi_comment));
         return "OK";
     }
 
@@ -1322,7 +1324,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 15);
         cmd.replace("\"", "");
-        strncpy(config.digi_status, cmd.c_str(), sizeof(config.digi_status));
+        strlcpy(config.digi_status, cmd.c_str(), sizeof(config.digi_status));
         return "OK";
     }
 
@@ -1392,7 +1394,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.trk_mycall, cmd.c_str(), sizeof(config.trk_mycall));
+        strlcpy(config.trk_mycall, cmd.c_str(), sizeof(config.trk_mycall));
         return "OK";
     }
 
@@ -1594,7 +1596,8 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.trk_symbol, cmd.c_str(), sizeof(config.trk_symbol));
+        memset(config.trk_symbol, 0, sizeof(config.trk_symbol));
+        strlcpy(config.trk_symbol, cmd.c_str(), sizeof(config.trk_symbol));
         return "OK";
     }
 
@@ -1604,7 +1607,8 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 15);
         cmd.replace("\"", "");
-        strncpy(config.trk_symmove, cmd.c_str(), sizeof(config.trk_symmove));
+        memset(config.trk_symmove, 0, sizeof(config.trk_symmove));
+        strlcpy(config.trk_symmove, cmd.c_str(), sizeof(config.trk_symmove));
         return "OK";
     }
 
@@ -1614,7 +1618,8 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 15);
         cmd.replace("\"", "");
-        strncpy(config.trk_symstop, cmd.c_str(), sizeof(config.trk_symstop));
+        memset(config.trk_symstop, 0, sizeof(config.trk_symstop));
+        strlcpy(config.trk_symstop, cmd.c_str(), sizeof(config.trk_symstop));
         return "OK";
     }
 
@@ -1624,7 +1629,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 15);
         cmd.replace("\"", "");
-        strncpy(config.trk_comment, cmd.c_str(), sizeof(config.trk_comment));
+        strlcpy(config.trk_comment, cmd.c_str(), sizeof(config.trk_comment));
         return "OK";
     }
 
@@ -1634,7 +1639,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 12);
         cmd.replace("\"", "");
-        strncpy(config.trk_item, cmd.c_str(), sizeof(config.trk_item));
+        strlcpy(config.trk_item, cmd.c_str(), sizeof(config.trk_item));
         return "OK";
     }
 
@@ -1652,7 +1657,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.trk_status, cmd.c_str(), sizeof(config.trk_status));
+        strlcpy(config.trk_status, cmd.c_str(), sizeof(config.trk_status));
         return "OK";
     }
 
@@ -1722,7 +1727,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13);
         cmd.replace("\"", "");
-        strncpy(config.wx_mycall, cmd.c_str(), sizeof(config.wx_mycall));
+        strlcpy(config.wx_mycall, cmd.c_str(), sizeof(config.wx_mycall));
         return "OK";
     }
 
@@ -1793,7 +1798,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13);
         cmd.replace("\"", "");
-        strncpy(config.wx_object, cmd.c_str(), sizeof(config.wx_object));
+        strlcpy(config.wx_object, cmd.c_str(), sizeof(config.wx_object));
         return "OK";
     }
 
@@ -1803,7 +1808,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.wx_comment, cmd.c_str(), sizeof(config.wx_comment));
+        strlcpy(config.wx_comment, cmd.c_str(), sizeof(config.wx_comment));
         return "OK";
     }
 
@@ -1860,7 +1865,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 15);
         cmd.replace("\"", "");
-        strncpy(config.tlm0_mycall, cmd.c_str(), sizeof(config.tlm0_mycall));
+        strlcpy(config.tlm0_mycall, cmd.c_str(), sizeof(config.tlm0_mycall));
         return "OK";
     }
 
@@ -1902,7 +1907,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 16);
         cmd.replace("\"", "");
-        strncpy(config.tlm0_comment, cmd.c_str(), sizeof(config.tlm0_comment));
+        strlcpy(config.tlm0_comment, cmd.c_str(), sizeof(config.tlm0_comment));
         return "OK";
     }
 
@@ -2041,7 +2046,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 12);
         cmd.replace("\"", "");
-        strncpy(config.ntp_host, cmd.c_str(), sizeof(config.ntp_host));
+        strlcpy(config.ntp_host, cmd.c_str(), sizeof(config.ntp_host));
         return "OK";
     }
 
@@ -2085,7 +2090,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 19);
         cmd.replace("\"", "");
-        strncpy(config.wg_peer_address, cmd.c_str(), sizeof(config.wg_peer_address));
+        strlcpy(config.wg_peer_address, cmd.c_str(), sizeof(config.wg_peer_address));
         return "OK";
     }
 
@@ -2095,7 +2100,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 20);
         cmd.replace("\"", "");
-        strncpy(config.wg_local_address, cmd.c_str(), sizeof(config.wg_local_address));
+        strlcpy(config.wg_local_address, cmd.c_str(), sizeof(config.wg_local_address));
         return "OK";
     }
 
@@ -2105,7 +2110,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 22);
         cmd.replace("\"", "");
-        strncpy(config.wg_netmask_address, cmd.c_str(), sizeof(config.wg_netmask_address));
+        strlcpy(config.wg_netmask_address, cmd.c_str(), sizeof(config.wg_netmask_address));
         return "OK";
     }
 
@@ -2115,7 +2120,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 17);
         cmd.replace("\"", "");
-        strncpy(config.wg_gw_address, cmd.c_str(), sizeof(config.wg_gw_address));
+        strlcpy(config.wg_gw_address, cmd.c_str(), sizeof(config.wg_gw_address));
         return "OK";
     }
 
@@ -2125,7 +2130,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 17);
         cmd.replace("\"", "");
-        strncpy(config.wg_public_key, cmd.c_str(), sizeof(config.wg_public_key));
+        strlcpy(config.wg_public_key, cmd.c_str(), sizeof(config.wg_public_key));
         return "OK";
     }
 
@@ -2135,7 +2140,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 18);
         cmd.replace("\"", "");
-        strncpy(config.wg_private_key, cmd.c_str(), sizeof(config.wg_private_key));
+        strlcpy(config.wg_private_key, cmd.c_str(), sizeof(config.wg_private_key));
         return "OK";
     }
 
@@ -2145,7 +2150,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 17);
         cmd.replace("\"", "");
-        strncpy(config.http_username, cmd.c_str(), sizeof(config.http_username));
+        strlcpy(config.http_username, cmd.c_str(), sizeof(config.http_username));
         return "OK";
     }
 
@@ -2155,7 +2160,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 17);
         cmd.replace("\"", "");
-        strncpy(config.http_password, cmd.c_str(), sizeof(config.http_password));
+        strlcpy(config.http_password, cmd.c_str(), sizeof(config.http_password));
         return "OK";
     }
 
@@ -2202,7 +2207,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 17);
         cmd.replace("\"", "");
-        strncpy(config.gnss_tcp_host, cmd.c_str(), sizeof(config.gnss_tcp_host));
+        strlcpy(config.gnss_tcp_host, cmd.c_str(), sizeof(config.gnss_tcp_host));
         return "OK";
     }
 
@@ -2212,7 +2217,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 19);
         cmd.replace("\"", "");
-        strncpy(config.gnss_at_command, cmd.c_str(), sizeof(config.gnss_at_command));
+        strlcpy(config.gnss_at_command, cmd.c_str(), sizeof(config.gnss_at_command));
         return "OK";
     }
 
@@ -2989,7 +2994,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 11);
         cmd.replace("\"", "");
-        strncpy(config.ppp_apn, cmd.c_str(), sizeof(config.ppp_apn));
+        strlcpy(config.ppp_apn, cmd.c_str(), sizeof(config.ppp_apn));
         return "OK";
     }
 
@@ -2999,7 +3004,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 11);
         cmd.replace("\"", "");
-        strncpy(config.ppp_pin, cmd.c_str(), sizeof(config.ppp_pin));
+        strlcpy(config.ppp_pin, cmd.c_str(), sizeof(config.ppp_pin));
         return "OK";
     }
 
@@ -3172,7 +3177,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13);
         cmd.replace("\"", "");
-        strncpy(config.mqtt_host, cmd.c_str(), sizeof(config.mqtt_host));
+        strlcpy(config.mqtt_host, cmd.c_str(), sizeof(config.mqtt_host));
         return "OK";
     }
 
@@ -3182,7 +3187,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 14);
         cmd.replace("\"", "");
-        strncpy(config.mqtt_topic, cmd.c_str(), sizeof(config.mqtt_topic));
+        strlcpy(config.mqtt_topic, cmd.c_str(), sizeof(config.mqtt_topic));
         return "OK";
     }
 
@@ -3192,7 +3197,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 18);
         cmd.replace("\"", "");
-        strncpy(config.mqtt_subscribe, cmd.c_str(), sizeof(config.mqtt_subscribe));
+        strlcpy(config.mqtt_subscribe, cmd.c_str(), sizeof(config.mqtt_subscribe));
         return "OK";
     }
 
@@ -3202,7 +3207,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13);
         cmd.replace("\"", "");
-        strncpy(config.mqtt_user, cmd.c_str(), sizeof(config.mqtt_user));
+        strlcpy(config.mqtt_user, cmd.c_str(), sizeof(config.mqtt_user));
         return "OK";
     }
 
@@ -3212,7 +3217,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13);
         cmd.replace("\"", "");
-        strncpy(config.mqtt_pass, cmd.c_str(), sizeof(config.mqtt_pass));
+        strlcpy(config.mqtt_pass, cmd.c_str(), sizeof(config.mqtt_pass));
         return "OK";
     }
 
@@ -3287,7 +3292,7 @@ String handleATCommand(String cmd)
     {
         cmd.remove(0, 13);
         cmd.replace("\"", "");
-        strncpy(config.host_name, cmd.c_str(), sizeof(config.host_name));
+        strlcpy(config.host_name, cmd.c_str(), sizeof(config.host_name));
         return "OK";
     }
 
