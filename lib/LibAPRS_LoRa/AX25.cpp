@@ -10,13 +10,21 @@
 #include "HDLC.h"
 #include "CRC-CCIT.h"
 
-FIFOBuffer txFifo;   // FIFO for transmit data
-uint16_t txBuf[350]; // Actial data storage for said FIFO
+// Bind both FIFOs once. Their cursors belong to the streams, not to a
+// decoder context that can be reset on every RF or KISS packet.
+template <size_t N>
+static constexpr FIFOBuffer makeFifo(uint16_t (&storage)[N])
+{
+    return {storage, storage + N - 1, storage, storage};
+}
+
+uint16_t txBuf[350];
+FIFOBuffer txFifo = makeFifo(txBuf);
 
 volatile bool sending; // Set when modem is sending
 
-FIFOBuffer rxFifo;   // FIFO for received data
-uint16_t rxBuf[350]; // Actual data storage for said FIFO
+uint16_t rxBuf[350];
+FIFOBuffer rxFifo = makeFifo(rxBuf);
 
 bool ax25_stateTx = false;
 
@@ -530,8 +538,8 @@ void rx_Fifo_flush()
 
 void ax25_init(AX25Ctx *ctx, ax25_callback_t hook)
 {
-    fifo_init(&rxFifo, rxBuf, sizeof(rxBuf));
-    fifo_init(&txFifo, txBuf, sizeof(txBuf));
+    // An RX packet may arrive while CAD is deferring a queued transmission.
+    fifo_flush(&rxFifo);
     memset(ctx, 0, sizeof(*ctx));
     ctx->hook = hook;
     ctx->crc_in = ctx->crc_out = CRC_CCIT_INIT_VAL;
