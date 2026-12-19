@@ -73,7 +73,8 @@ Adafruit_AHTX0 *aht=NULL;    // I2C
 
 SensorData sen[SENSOR_NUMBER];
 
-RTC_DATA_ATTR unsigned long cnt0, cnt1;
+static portMUX_TYPE pulseMux = portMUX_INITIALIZER_UNLOCKED;
+static RTC_DATA_ATTR volatile unsigned long cnt0, cnt1;
 
 // Series resistor value
 #define SERIESRESISTOR 10000
@@ -444,7 +445,6 @@ bool getLOGIC(uint8_t port)
             double val=0;
             if(digitalRead((uint8_t)config.sensor[i].address)) val=1;
             sensorUpdate(i, (double)val);
-            cnt0 = 0;
             break;
         }
     }
@@ -472,48 +472,25 @@ bool getDS1820(uint8_t port)
     return true;
 }
 
-bool getCNT0(uint8_t port)
+static void sampleCounter(uint8_t port, volatile unsigned long &counter)
 {
-
     for (int i = 0; i < SENSOR_NUMBER; i++)
     {
-        if(!config.sensor[i].enable) continue;
-        if (config.sensor[i].type == SENSOR_RAIN && config.sensor[i].port == port)
-        {
-            sensorUpdateSum(i, (double)cnt0);
-            cnt0 = 0;
-            break;
-        }
-        else if (config.sensor[i].port == port)
-        {
-            sensorUpdate(i, (double)cnt0);
-            cnt0 = 0;
-            break;
-        }
-    }
-    return true;
-}
+        if (!config.sensor[i].enable || config.sensor[i].port != port)
+            continue;
 
-bool getCNT1(uint8_t port)
-{
+        // Pulses arriving during calibration belong to the next sample.
+        portENTER_CRITICAL(&pulseMux);
+        const unsigned long pulses = counter;
+        counter = 0;
+        portEXIT_CRITICAL(&pulseMux);
 
-    for (int i = 0; i < SENSOR_NUMBER; i++)
-    {
-        if(!config.sensor[i].enable) continue;
-        if (config.sensor[i].type == SENSOR_RAIN && config.sensor[i].port == port)
-        {
-            sensorUpdateSum(i, (double)cnt1);
-            cnt1 = 0;
-            break;
-        }
-        else if (config.sensor[i].port == port)
-        {
-            sensorUpdate(i, (double)cnt1);
-            cnt1 = 0;
-            break;
-        }
+        if (config.sensor[i].type == SENSOR_RAIN)
+            sensorUpdateSum(i, pulses);
+        else
+            sensorUpdate(i, pulses);
+        break;
     }
-    return true;
 }
 
 bool getADC(uint8_t pin)
@@ -1460,11 +1437,11 @@ bool getSensor(int cfgIdx)
         getCPU_TEMP(port);
         break;
     case PORT_CNT_0:
-        getCNT0(port);
+        sampleCounter(port, cnt0);
         return true;
         break;
     case PORT_CNT_1:
-        getCNT1(port);
+        sampleCounter(port, cnt1);
         return true;
         break;
     case PORT_LOGIC:
@@ -1495,16 +1472,18 @@ bool getSensor(int cfgIdx)
 
 // }
 
-void pulse_ch0() // measure the quantity of square wave
+static void ARDUINO_ISR_ATTR pulse_ch0()
 {
-    // waterFlow += 1.0 / 5880.0;
-    cnt0++;
+    portENTER_CRITICAL_ISR(&pulseMux);
+    cnt0 = cnt0 + 1;
+    portEXIT_CRITICAL_ISR(&pulseMux);
 }
 
-void pulse_ch1() // measure the quantity of square wave
+static void ARDUINO_ISR_ATTR pulse_ch1()
 {
-    // waterFlow += 1.0 / 5880.0;
-    cnt1++;
+    portENTER_CRITICAL_ISR(&pulseMux);
+    cnt1 = cnt1 + 1;
+    portEXIT_CRITICAL_ISR(&pulseMux);
 }
 
 void sensorInit(bool resetAll)
