@@ -158,7 +158,7 @@ static bool tx2Enqueue(uint8_t *data, size_t len)
     return queued;
 }
 
-static uint8_t *tx2Dequeue(size_t *len)
+static uint8_t *tx2Dequeue(size_t *len, bool startTx)
 {
     uint8_t *data = NULL;
     *len = 0;
@@ -167,6 +167,9 @@ static uint8_t *tx2Dequeue(size_t *len)
     if (xSemaphoreTake(tx2Mutex, 0) == pdTRUE)
     {
         data = tx2Pending;
+        // Publish the handoff before making the pending slot look empty.
+        if (startTx && data)
+            rf2TxActive = true;
         *len = tx2PendingLen;
         tx2Pending = NULL;
         tx2PendingLen = 0;
@@ -191,7 +194,14 @@ static bool tx2IsPending(void)
 // True while a frame is queued or on air on the second radio.
 bool APRS_rf2TxBusy(void)
 {
-    return rf2TxActive || tx2IsPending();
+    if (!tx2Mutex)
+        return false;
+    // A producer or consumer holding the mutex is not idle.
+    if (xSemaphoreTake(tx2Mutex, 0) != pdTRUE)
+        return true;
+    const bool busy = rf2TxActive || tx2Pending != nullptr;
+    xSemaphoreGive(tx2Mutex);
+    return busy;
 }
 #endif
 
@@ -1944,12 +1954,11 @@ bool APRS_poll(void)
             if (!cadHold1)
             {
                 size_t tx2Len = 0;
-                uint8_t *tx2 = tx2Dequeue(&tx2Len);
+                uint8_t *tx2 = tx2Dequeue(&tx2Len, true);
                 if (tx2 != NULL)
                 {
                     disableInterrupt1();
                     rf2TxDone = false;
-                    rf2TxActive = true;
                     rf2TxStart = millis();
                     log_d("[RF2] TX %u Byte", (unsigned int)tx2Len);
                     int state = radioHal1->startTransmit(tx2, tx2Len);
@@ -1972,7 +1981,7 @@ bool APRS_poll(void)
     {
         // RF2 disabled: drop any queued frame so it cannot block the queue
         size_t dropLen = 0;
-        uint8_t *drop = tx2Dequeue(&dropLen);
+        uint8_t *drop = tx2Dequeue(&dropLen, false);
         if (drop != NULL)
             free(drop);
     }

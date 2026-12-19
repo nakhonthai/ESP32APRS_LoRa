@@ -493,6 +493,8 @@ statusType status;
 // RTC_DATA_ATTR igateTLMType igateTLM;
 RTC_DATA_ATTR dataTLMType systemTLM;
 txQueueType *txQueue;
+static StaticSemaphore_t txQueueLock;
+static const SemaphoreHandle_t txQueueMutex = xSemaphoreCreateMutexStatic(&txQueueLock);
 RTC_DATA_ATTR double LastLat, LastLng;
 RTC_DATA_ATTR time_t lastTimeStamp;
 RTC_DATA_ATTR uint32_t COUNTER0_RAW;
@@ -4579,261 +4581,204 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
     return i;
 }
 
-bool pkgTxDuplicate(AX25Msg ax25)
+// Only taskAPRS consumes or cancels entries. Match the original station
+// and information bytes, since a digipeater may have changed the path.
+static bool pkgTxDuplicate(const AX25Msg &ax25)
 {
-#ifdef BOARD_HAS_PSRAM
-    while (psramBusy)
-        delay(1);
-    psramBusy = true;
-#endif
-    char callsign[12];
-    for (int i = 0; i < PKGTXSIZE; i++)
-    {
-        if (txQueue[i].Active)
-        {
-            if (txQueue[i].Channel & INET_CHANNEL)
-                continue;
-
-            if (ax25.src.ssid > 0)
-                sprintf(callsign, "%s-%d", ax25.src.call, ax25.src.ssid);
-            else
-                sprintf(callsign, "%s", ax25.src.call);
-            if (strncmp(&txQueue[i].Info[0], callsign, strlen(callsign)) >= 0) // Check duplicate src callsign
-            {
-                char *ecs1 = strstr(txQueue[i].Info, ":");
-                if (ecs1 == NULL)
-                    continue;
-                ;
-                if (strncmp(ecs1, (const char *)ax25.info, strlen(ecs1)) >= 0)
-                { // Check duplicate aprs info
-                    txQueue[i].Active = false;
-                    psramBusy = false;
-                    return true;
-                }
-            }
-        }
-    }
-
-    psramBusy = false;
-    return false;
-}
-
-int pkgTxCount()
-{
-    int count = 0;
-    for (int i = 0; i < PKGTXSIZE; i++)
-    {
-        if (txQueue[i].Active)
-        {
-            count++;
-        }
-    }
-    return count;
-}
-
-bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch)
-{
-    char *ecs = strstr(info, ">");
-    if (ecs == NULL)
+    if (!txQueue || ax25.len > sizeof(ax25.info))
         return false;
-#ifdef BOARD_HAS_PSRAM
-    while (psramBusy)
-        delay(1);
-    psramBusy = true;
-#endif
-    // for (int i = 0; i < PKGTXSIZE; i++)
-    // {
-    //   if (txQueue[i].Active)
-    //   {
-    //     if ((strncmp(&txQueue[i].Info[0], info, info - ecs)==0)) //Check src callsign
-    //     {
-    //       // strcpy(&txQueue[i].Info[0], info);
-    //       memset(txQueue[i].Info, 0, sizeof(txQueue[i].Info));
-    //       memcpy(&txQueue[i].Info[0], info, len);
-    //       txQueue[i].Delay = dly;
-    //       txQueue[i].timeStamp = millis();
-    //       psramBusy = false;
-    //       return true;
-    //     }
-    //   }
-    // }
+    char source[12];
+    if (ax25.src.ssid)
+        snprintf(source, sizeof(source), "%s-%u>", ax25.src.call, ax25.src.ssid);
+    else
+        snprintf(source, sizeof(source), "%s>", ax25.src.call);
+    const size_t sourceLen = strlen(source);
 
-    // Add
-    for (int i = 0; i < PKGTXSIZE; i++)
+    bool cancelled = false;
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    for (int i = 0; i < PKGTXSIZE; ++i)
     {
-        if (txQueue[i].Active == false)
+        txQueueType &entry = txQueue[i];
+        if (entry.Channel != RF_CHANNEL || !entry.digi || entry.length < sourceLen ||
+            memcmp(entry.Info, source, sourceLen) != 0)
+            continue;
+        const char *sep = static_cast<const char *>(memchr(entry.Info, ':', entry.length));
+        if (!sep || static_cast<size_t>(entry.Info + entry.length - (sep + 1)) != ax25.len ||
+            memcmp(sep + 1, ax25.info, ax25.len) != 0)
+            continue;
+        entry.Channel = 0;
+        cancelled = true;
+        break;
+    }
+    xSemaphoreGive(txQueueMutex);
+    return cancelled;
+}
+
+// A slot can be reused as soon as the radio has copied its frame. Keep
+// power management awake through CAD and transmission after that handoff.
+static bool txIdle()
+{
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    bool idle = true;
+    for (int i = 0; txQueue && i < PKGTXSIZE; ++i)
+    {
+        if (txQueue[i].Channel)
         {
-            if (len > sizeof(txQueue[i].Info))
-                len = sizeof(txQueue[i].Info);
-            memset(txQueue[i].Info, 0, sizeof(txQueue[i].Info));
-            memcpy(&txQueue[i].Info[0], info, len);
-            txQueue[i].length = len;
-            txQueue[i].Delay = dly;
-            txQueue[i].Active = true;
-            txQueue[i].timeStamp = millis();
-            txQueue[i].Channel = Ch;
+            idle = false;
             break;
         }
     }
-    psramBusy = false;
-    return true;
+    xSemaphoreGive(txQueueMutex);
+#ifdef RF2
+    if (config.rf1_en && APRS_rf2TxBusy())
+        return false;
+#endif
+    return idle && (!config.rf_en || !ax25_stateTx);
 }
 
-bool pkgTxSend()
+bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, bool digi)
 {
-    // Time slot between consecutive RF transmissions (config.tx_timeslot, default 2000 ms)
-    static unsigned long lastRfTxTime = 0;
-#ifdef RF2
-    static unsigned long lastRf2TxTime = 0;
-#endif
-//   if (getReceive())
-//     return false;
-#ifdef BOARD_HAS_PSRAM
-    while (psramBusy)
-        delay(1);
-    psramBusy = true;
-#endif
-    // char info[300];
-    for (int i = 0; i < PKGTXSIZE; i++)
+    // Queue consumers also read Info as a NUL-terminated TNC2 line.
+    if (len >= sizeof(txQueue[0].Info))
     {
-        if (txQueue[i].Active)
-        {
-            int decTime = millis() - txQueue[i].timeStamp;
-            if (decTime > txQueue[i].Delay)
-            {
-                if (txQueue[i].Channel & INET_CHANNEL)
-                {
-                    if (config.igate_en == false)
-                    {
-                        txQueue[i].Channel &= ~INET_CHANNEL;
-                    }
-                    else
-                    {
-                        if (!(txQueue[i].Channel & RF_CHANNEL)) // Skip RF Channel
-                        {
-                            if (aprsClient.connected())
-                            {
-                                if ((config.aprs_port != 24580) && (txQueue[i].Info[0] == '0' || txQueue[i].Info[0] == '1')) // unidentified callsign to use CB Radio
-                                {
-                                    // String packet = "user APRSCB pass 9123\n" + String(txQueue[i].Info)+ "\r\n"; // Send packet to APRS-IS (tcp)
-                                    uint8_t packet[400];
-                                    sprintf((char *)packet, "user APRSCB pass 9123\n%s\r\n", txQueue[i].Info);
-                                    // NetworkUDP::write() dereferences an unallocated tx_buffer
-                                    // when beginPacket() could not resolve the host, so only
-                                    // send when the packet was opened successfully.
-                                    if (aprsUDP.beginPacket("aprs.nakhonthai.net", 8081)) // Send packet to APRS-IS (udp)
-                                    {
-                                        aprsUDP.write((const uint8_t *)packet, strlen((char *)packet)); // Send binary frame packet to APRS-IS (udp)
-                                        aprsUDP.endPacket();
-                                    }
-                                    else
-                                    {
-                                        log_d("APRS-CB UDP send failed (DNS)");
-                                    }
-                                }
-                                else
-                                {
-                                    aprsClient.write(txQueue[i].Info, txQueue[i].length); // Send binary frame packet to APRS-IS (aprsc)
-                                    aprsClient.write("\r\n");                             // Send CR LF the end frame packet
-                                }
-                                txQueue[i].Channel &= ~INET_CHANNEL;
-                                log_d("TX->INET: %s", txQueue[i].Info);
-                                continue;
-                            }
-                        }
-                    }
-                }
-
-                if (config.rf_mode == RF_MODE_AIS) // AIS for RX Only
-                {
-                    txQueue[i].Channel &= ~RF_CHANNEL;
-                }
-                else
-                {
-                    if (txQueue[i].Channel & RF_CHANNEL)
-                    {
-                        if (config.rf_en)
-                        {
-                            // Keep the TX time slot between consecutive RF frames and do
-                            // not overwrite a frame that the poll task is still sending.
-                            if (((millis() - lastRfTxTime) >= (unsigned long)config.tx_timeslot) && !ax25_stateTx)
-                            {
-                                char *info = (char *)calloc(txQueue[i].length + 1, sizeof(char));
-                                if (info)
-                                {
-                                    memset(info, 0, txQueue[i].length + 1);
-                                    memcpy(info, txQueue[i].Info, txQueue[i].length);
-                                    psramBusy = false;
-                                    // digitalWrite(config.rf_pwr_gpio, config.rf_power); // RF Power
-                                    status.txCount++;
-                                    log_d("TX->RF: %s", txQueue[i].Info);
-                                    // APRS_sendTNC2Pkt("<\xff\x01"+String(info)); // Send packet to RF
-                                    APRS_sendTNC2Pkt((uint8_t *)info, txQueue[i].length);
-                                    // igateTLM.TX++;
-
-                                    if (config.trk_en)
-                                    {
-                                        timeSleep = millis() + 5000;
-                                        // Sleep_Activate &= ~ACTIVATE_TRACKER;
-                                    }
-
-                                    // digitalWrite(config.rf_pwr_gpio, 0); // set RF Power Low
-                                    free(info);
-                                    txQueue[i].Channel &= ~RF_CHANNEL;
-                                    lastRfTxTime = millis();
-                                    // if (txQueue[i].Channel & INET_CHANNEL)
-                                    // {
-                                    // }
-                                }
-                            }
-                        }
-                    }
-                }
-
+        status.dropCount++;
+        log_w("TX: TNC2 line exceeds queue capacity (%u bytes)", len);
+        return false;
+    }
+    if (!info || !memchr(info, '>', len))
+        return false;
 #ifdef RF2
-                if (txQueue[i].Channel & RF2_CHANNEL)
-                {
-                    if (config.rf1_en && (config.rf1_mode != RF_MODE_AIS))
-                    {
-                        // Keep the TX time slot between consecutive RF2 frames and
-                        // wait until the poll task has finished the previous one.
-                        if (((millis() - lastRf2TxTime) >= (unsigned long)config.tx_timeslot) && !APRS_rf2TxBusy())
-                        {
-                            char *info = (char *)calloc(txQueue[i].length + 1, sizeof(char));
-                            if (info)
-                            {
-                                memset(info, 0, txQueue[i].length + 1);
-                                memcpy(info, txQueue[i].Info, txQueue[i].length);
-                                psramBusy = false;
-                                status.txCount++;
-                                log_d("TX->RF2: %s", txQueue[i].Info);
-                                APRS_sendTNC2Pkt2((uint8_t *)info, txQueue[i].length);
-                                free(info);
-                                txQueue[i].Channel &= ~RF2_CHANNEL;
-                                lastRf2TxTime = millis();
-                            }
-                        }
-                    }
-                    else
-                    {
-                        txQueue[i].Channel &= ~RF2_CHANNEL;
-                    }
-                }
+    Ch &= RF_CHANNEL | INET_CHANNEL | RF2_CHANNEL;
+#else
+    Ch &= RF_CHANNEL | INET_CHANNEL;
 #endif
-            }
+    if (!txQueue || !Ch)
+        return false;
 
-            if (decTime > 60000 || decTime < 0) // TX Timeout
-            {
-                txQueue[i].Channel = 0;
-                txQueue[i].Active = false;
-                txQueue[i].Delay = 0;
-                txQueue[i].timeStamp = 0;
-                memset(txQueue[i].Info, 0, sizeof(txQueue[i].Info));
-            }
+    static int nextWrite = 0;
+    bool queued = false;
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    for (int n = 0; n < PKGTXSIZE; ++n)
+    {
+        const int i = (nextWrite + n) % PKGTXSIZE;
+        if (!txQueue[i].Channel)
+        {
+            txQueueType &entry = txQueue[i];
+            memcpy(entry.Info, info, len);
+            entry.Info[len] = 0;
+            entry.length = len;
+            entry.Delay = dly > 0 ? dly : 0;
+            entry.timeStamp = millis();
+            entry.digi = digi;
+            entry.Channel = Ch;
+            nextWrite = (i + 1) % PKGTXSIZE;
+            queued = true;
+            break;
         }
     }
-    psramBusy = false;
-    return true;
+    xSemaphoreGive(txQueueMutex);
+    if (!queued)
+        log_w("TX queue full");
+    return queued;
+}
+
+static void sendQueuedInternet(const txQueueType &entry)
+{
+    if (config.aprs_port != 24580 && (entry.Info[0] == '0' || entry.Info[0] == '1'))
+    {
+        // Only write to UDP after address resolution opened the packet.
+        if (aprsUDP.beginPacket("aprs.nakhonthai.net", 8081))
+        {
+            char packet[400];
+            const int size = snprintf(packet, sizeof(packet), "user APRSCB pass 9123\n%s\r\n", entry.Info);
+            aprsUDP.write((const uint8_t *)packet, size);
+            aprsUDP.endPacket();
+        }
+        else
+        {
+            log_d("APRS-CB UDP send failed (DNS)");
+        }
+    }
+    else
+    {
+        aprsClient.write(entry.Info, entry.length);
+        aprsClient.write("\r\n");
+    }
+    log_d("TX->INET: %s", entry.Info);
+}
+
+static void pkgTxSend()
+{
+    static uint32_t lastRfTxTime = 0;
+#ifdef RF2
+    static uint32_t lastRf2TxTime = 0;
+#endif
+    // Rotate after RF handoff so a newly reused low slot cannot starve an
+    // older packet while the radio can accept only one packet per pass.
+    static int nextSlot = 0;
+    const int start = nextSlot;
+    for (int n = 0; txQueue && n < PKGTXSIZE; ++n)
+    {
+        const int i = (start + n) % PKGTXSIZE;
+        txQueueType &entry = txQueue[i];
+        xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+        const uint8_t original = entry.Channel;
+        xSemaphoreGive(txQueueMutex);
+        if (!original)
+            continue;
+
+        // Only taskAPRS clears pending bits. Keep the slot occupied until
+        // handoff completes, without holding the queue mutex across I/O.
+        uint8_t pending = original;
+        const uint32_t age = millis() - entry.timeStamp;
+        if (age > 60000)
+            pending = 0;
+        else if (age <= entry.Delay)
+            continue;
+
+        if (!config.rf_en || config.rf_mode == RF_MODE_AIS)
+            pending &= ~RF_CHANNEL;
+        if (!config.igate_en)
+            pending &= ~INET_CHANNEL;
+        // Preserve RF-first ordering for packets routed to both outputs.
+        if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL) && aprsClient.connected())
+        {
+            sendQueuedInternet(entry);
+            pending &= ~INET_CHANNEL;
+        }
+        if ((pending & RF_CHANNEL) && !ax25_stateTx &&
+            (uint32_t)(millis() - lastRfTxTime) >= config.tx_timeslot)
+        {
+            status.txCount++;
+            log_d("TX->RF: %s", entry.Info);
+            APRS_sendTNC2Pkt((uint8_t *)entry.Info, entry.length);
+            if (config.trk_en)
+                timeSleep = millis() + 5000;
+            pending &= ~RF_CHANNEL;
+            lastRfTxTime = millis();
+            nextSlot = (i + 1) % PKGTXSIZE;
+        }
+#ifdef RF2
+        if (!config.rf1_en || config.rf1_mode == RF_MODE_AIS)
+            pending &= ~RF2_CHANNEL;
+        if ((pending & RF2_CHANNEL) && !APRS_rf2TxBusy() &&
+            (uint32_t)(millis() - lastRf2TxTime) >= config.tx_timeslot)
+        {
+            status.txCount++;
+            log_d("TX->RF2: %s", entry.Info);
+            APRS_sendTNC2Pkt2((uint8_t *)entry.Info, entry.length);
+            pending &= ~RF2_CHANNEL;
+            lastRf2TxTime = millis();
+            nextSlot = (i + 1) % PKGTXSIZE;
+        }
+#endif
+        if (pending != original)
+        {
+            xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+            entry.Channel = pending;
+            xSemaphoreGive(txQueueMutex);
+        }
+    }
 }
 
 uint8_t *packetData;
@@ -6981,7 +6926,7 @@ int packet2Raw(String &tnc2, AX25Msg &Packet)
             tnc2 += "*";
     }
     tnc2 += String(F(":"));
-    tnc2 += String((const char *)Packet.info, Packet.len + 1);
+    tnc2.concat((const char *)Packet.info, Packet.len);
 
     return tnc2.length();
 }
@@ -7678,7 +7623,7 @@ void loop()
                     StandByTick = millis() + (config.pwr_stanby_delay * 1000);
                 }
 #endif
-                if (((millis() > StandByTick) || (save_act)) && (pkgTxCount() == 0))
+                if (((millis() > StandByTick) || (save_act)) && txIdle())
                 {
                     save_act = false;
                     if (save_mode == false)
@@ -7741,7 +7686,7 @@ void loop()
                     StandByTick = millis() + (config.pwr_stanby_delay * 1000);
                 }
 #endif
-                if (((millis() > StandByTick) || (save_act)) && (pkgTxCount() == 0))
+                if (((millis() > StandByTick) || (save_act)) && txIdle())
                 {
                     save_act = false;
                     if (!save_mode)
@@ -7878,7 +7823,7 @@ void loop()
             }
             else if (config.pwr_mode == MODE_C) // Wake up and wait for event to sleep
             {
-                if ((Sleep_Activate == ACTIVATE_OFF) && (millis() > StandByTick) && (pkgTxCount() == 0))
+                if ((Sleep_Activate == ACTIVATE_OFF) && (millis() > StandByTick) && txIdle())
                 {
                     log_d("System to SLEEP Mode %d Sec", config.pwr_sleep_interval);
                     // radioSleep();
@@ -9325,7 +9270,7 @@ void taskSerial(void *pvParameters)
     }
 }
 
-long timeSlot;
+uint32_t timeSlot;
 unsigned long iGatetickInterval;
 unsigned long WxInterval;
 unsigned long WxIntervalAvg = 0;
@@ -9360,9 +9305,7 @@ void taskAPRS(void *pvParameters)
     sendTimer = millis() - (config.igate_interval * 1000) + 30000;
     // igateTLM.TeleTimeout = millis() + 60000; // 1Min
 
-    timeSlot = millis();
     timeAprs = 0;
-
     timeSlot = millis();
 
     msgInterval = millis() + 30000;
@@ -9418,7 +9361,7 @@ void taskAPRS(void *pvParameters)
                 if (config.bt_mode == 1)
                 { // TNC2RAW MODE
                     String rxValue = NuSerial.readString();
-                    uint8_t SendMode = TNC_CHANNEL;
+                    uint8_t SendMode = 0;
                     if (config.igate_loc2rf)
                         SendMode |= RF_CHANNEL;
                     if (config.igate_loc2inet)
@@ -9456,7 +9399,7 @@ void taskAPRS(void *pvParameters)
             if (config.bt_mode == 1)
             { // TNC2RAW MODE
                 String rxValue = SerialBT.readString();
-                uint8_t SendMode = TNC_CHANNEL;
+                uint8_t SendMode = 0;
                 if (config.igate_loc2rf)
                     SendMode |= RF_CHANNEL;
                 if (config.igate_loc2inet)
@@ -9489,34 +9432,11 @@ void taskAPRS(void *pvParameters)
 #endif
 #endif
 
-        // if (config.rf_en)
-        //{ // RF Module enable
-        //  SEND RF in time slot
-        if (now > timeSlot)
+        if ((int32_t)(millis() - timeSlot) >= 0)
         {
-            // Transmit in timeslot if enabled
-            // if (config.rf_sql_gpio > -1)
-            // { // Set SQL pin
-            //     if (digitalRead(config.rf_sql_gpio) ^ config.rf_sql_active)
-            //     { // RX State Fail
-            //         if (pkgTxSend())
-            //             timeSlot = millis() + config.tx_timeslot; // Tx Time Slot >2sec.
-            //         else
-            //             timeSlot = millis() + 3000;
-            //     }
-            //     else
-            //     {
-            //         timeSlot = millis() + 1500;
-            //     }
-            // }
-            // else
-            // if (pkgTxSend())
             pkgTxSend();
-            //     timeSlot = millis() + config.tx_timeslot; // Tx Time Slot > 2sec.
-            // else
             timeSlot = millis() + 100;
         }
-        //}
 
         if (config.trk_en)
         { // TRACKER MODE
@@ -10499,7 +10419,6 @@ void taskAPRS(void *pvParameters)
                     if (dlyFlag > 0)
                     {
                         int digiDelay;
-                        status.digiCount++;
                         if (dlyFlag == 1)
                         {
                             digiDelay = 0;
@@ -10527,16 +10446,16 @@ void taskAPRS(void *pvParameters)
                         packet2Raw(digiPkg, incomingPacket);
                         log_d("DIGI_REPEAT: %s", digiPkg.c_str());
                         log_d("DIGI delay=%d ms.", digiDelay);
-                        // char *rawP = (char *)calloc(digiPkg.length()+1, sizeof(char));
-                        //  digiPkg.toCharArray(rawP, digiPkg.length());
-                        // memcpy(rawP, digiPkg.c_str(), digiPkg.length());
-                        pkgTxPush(digiPkg.c_str(), digiPkg.length(), digiDelay, RF_CHANNEL);
-                        digiPkg.clear();
-                        sprintf(sts, "--src call--\n%s\nDelay: %dms.", incomingPacket.src.call, digiDelay);
+                        if (pkgTxPush(digiPkg.c_str(), digiPkg.length(), digiDelay, RF_CHANNEL, true))
+                        {
+                            status.digiCount++;
 #if defined OLED || defined ST7735_160x80
-                        pushTxDisp(TXCH_DIGI, "DIGI REPEAT", sts);
+                            sprintf(sts, "--src call--\n%s\nDelay: %dms.", incomingPacket.src.call, digiDelay);
+                            pushTxDisp(TXCH_DIGI, "DIGI REPEAT", sts);
 #endif
-                        // free(rawP);
+                        }
+                        else if (digiPkg.length() < sizeof(txQueue[0].Info))
+                            status.dropCount++;
                     }
                 }
             }

@@ -330,10 +330,10 @@ typedef struct Telemetry_struct
 
 typedef struct txQueue_struct
 {
-	bool Active;
-	uint8_t Channel;
-	long timeStamp;
-	int Delay;
+	uint8_t Channel; // Pending destinations. Zero means the slot is free.
+	bool digi;
+	uint32_t timeStamp;
+	uint32_t Delay;
 	size_t length;
 	char Info[300];
 } txQueueType;
@@ -341,7 +341,6 @@ typedef struct txQueue_struct
 #define RF_CHANNEL (1 << 0)
 #define INET_CHANNEL (1 << 1)
 #define RF2_CHANNEL (1 << 2)
-#define TNC_CHANNEL (1 << 2)
 
 // ESP-IDF's xTaskCreate*() takes the stack depth in BYTES (vanilla FreeRTOS
 // uses words), so the old "Stack size in words" comments were wrong. Values are
@@ -516,7 +515,7 @@ int tlmListUpdate(struct pbuf_t *aprs, const char *name);
 int packet2Raw(String &tnc2, AX25Msg &Packet);
 //bool waitResponse(String &data, String rsp = "\r\n", uint32_t timeout = 1000);
 //String sendIsAckMsg(String toCallSign, char *msgId);
-bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch);
+bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, bool digi = false);
 //bool pkgTxUpdate(const char *info, int delay);
 void dispWindow(String line, uint8_t mode, bool filter);
 void dispTxWindow(txDisp txs);
