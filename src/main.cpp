@@ -31,6 +31,7 @@
 #include "driver/adc.h"
 #include "esp_adc_cal.h"
 #include <TinyGPS++.h>
+#include "smartbeacon.h"
 #include <pbuf.h>
 #include <parse_aprs.h>
 
@@ -1495,7 +1496,7 @@ unsigned char SB_SPEED = 0, SB_SPEED_OLD = 0;
 int16_t SB_HEADING = 0;
 uint16_t tx_interval = 0, igate_tx_interval, digi_tx_interval; // How often we transmit, in seconds
 unsigned int tx_counter, igate_tx_counter, digi_tx_counter;    // Incremented every second
-int16_t last_heading, heading_change;                          // Keep track of corner pegging
+int16_t last_heading = 0;                                     // Reference course in degrees
 uint16_t trk_interval = 15;
 
 void smartbeacon(void)
@@ -1523,23 +1524,15 @@ void smartbeacon(void)
             if (tx_interval > config.trk_maxinterval)
                 tx_interval = (uint16_t)config.trk_maxinterval;
 
-            // Corner pegging - note that we use two-degree units
-            if (last_heading > SB_HEADING)
-                heading_change = last_heading - SB_HEADING;
-            else
-                heading_change = SB_HEADING - last_heading;
-            if (heading_change > 90)
-                heading_change = 180 - heading_change;
-            if (heading_change > config.trk_minangle)
+            // Corner pegging uses the course recorded at the last beacon.
+            if (headingChangeDegrees(last_heading, SB_HEADING) > config.trk_minangle)
             {
-                // Make sure last heading is updated during turns to avoid immedate xmit
                 if ((tx_counter > config.trk_mininterval) && (SB_SPEED > 1))
                 {
                     EVENT_TX_POSITION = 3;
                 }
                 else
                 {
-                    // last_heading = SB_HEADING;
                     tx_interval = config.trk_mininterval;
                 }
             }
