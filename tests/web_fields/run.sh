@@ -1,4 +1,5 @@
 #!/bin/sh
+# Requires Python 3 and a host libc with strlcpy (e.g. glibc 2.38+).
 set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
@@ -22,10 +23,10 @@ code = []
 for (arg, field), block in zip(pairs, blocks):
     assert f'"{arg}"' in block and f'config.{field}' in block
     decl = re.search(r'char\s+' + field + r'\[\d+\]', fields).group()
-    code.append('struct { ' + decl + '; } config{};')
+    code.append('{\nstruct { ' + decl + '; } config{};')
     code.append(f'check("{field}", config.{field}, "{arg}", [&](Request *request) {{')
-    code.extend(['int i = 0;', block, '});'])
-(out / 'fields.inc').write_text('\n'.join('{\n' + '\n'.join(code[i:i+5]) + '\n}' for i in range(0, len(code), 5)))
+    code.extend(['int i = 0;', block, '});', '}'])
+(out / 'fields.inc').write_text('\n'.join(code))
 PY
 "${CXX:-c++}" -std=c++17 -Os -Wall -Wextra -Werror -I"$tmp" test.cpp -o "$tmp/check"
 "$tmp/check"

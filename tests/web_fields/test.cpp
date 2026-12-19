@@ -36,12 +36,14 @@ void check(const char *field, char (&target)[N], const char *key, Apply apply)
     request.value = "";
     apply(&request);
     assert(!strcmp(target, call ? "HS5TQA" : ""));
+    memset(target, 'X', N);
     request.value = "AbcDef123";
     apply(&request);
     assert(target[N - 1] == 0 && !strcmp(target, call ? "ABCDEF123" : "AbcDef123"));
-    request.value = "AbcDef1234";
+    memset(target, 'X', N);
+    request.value = "ZyX9876543";
     apply(&request);
-    assert(target[N - 1] == 0 && !strcmp(target, call ? "ABCDEF123" : "AbcDef123"));
+    assert(target[N - 1] == 0 && !strcmp(target, call ? "ZYX987654" : "ZyX987654"));
     printf("%s passed\n", field);
 }
 
