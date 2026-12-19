@@ -23,6 +23,7 @@
 #include "cppQueue.h"
 #include "digirepeater.h"
 #include "igate.h"
+#include "igate_downlink.h"
 #include "message.h"
 #include "wireguardif.h"
 #include "wireguard.h"
@@ -11744,35 +11745,24 @@ void taskNetwork(void *pvParameters)
                                 }
                             }
 #endif
-                            // INET2RF affter filter
-                            if (config.inet2rf)
+                            // Keep the operator's packet filter and the primary RF route.
+                            if (config.inet2rf && (type & config.inet2rfFilter) && config.rf_en &&
+                                (config.rf_mode == RF_MODE_LoRa || config.rf_mode == RF_MODE_G3RUH ||
+                                 config.rf_mode == RF_MODE_GFSK))
                             {
-                                if (type & config.inet2rfFilter)
+                                // History and display have consumed the original Internet line.
+                                const size_t length = formatIgateDownlink(raw, rawSize, sizeof(frame.data),
+                                                                          config.igate_mycall, config.igate_ssid);
+                                if (length && length < sizeof(txQueueType::Info) &&
+                                    pkgTxPush(raw, length, 0, RF_CHANNEL))
                                 {
-                                    String tnc2Raw = "";
-                                    char *strtmp = (char *)calloc(350, sizeof(char));
-                                    if (strtmp)
-                                    {
-                                        memset(strtmp, 0, 350);
-                                        if (config.igate_ssid == 0)
-                                            sprintf(strtmp, "%s>APE32L", config.igate_mycall);
-                                        else
-                                            sprintf(strtmp, "%s-%d>APE32L", config.igate_mycall, config.igate_ssid);
-                                        tnc2Raw = String(strtmp);
-                                        tnc2Raw += ",RFONLY"; // fix path to rf only not send loop to inet
-                                        tnc2Raw += ":}";      // 3rd-party frame
-                                        tnc2Raw += String(raw);
-                                        pkgTxPush(tnc2Raw.c_str(), tnc2Raw.length(), 0, RF_CHANNEL);
 #if defined OLED || defined ST7735_160x80
-                                        char sts[50];
-                                        sprintf(sts, "--SRC CALL--\n%s\n", srcCall);
-                                        pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
+                                    char sts[50];
+                                    snprintf(sts, sizeof(sts), "--SRC CALL--\n%s\n", srcCall);
+                                    pushTxDisp(TXCH_3PTY, "TX INET->RF", sts);
 #endif
-                                        status.inet2rf++;
-                                        // igateTLM.INET2RF++;
-                                        log_d("INET2RF: %s\n", raw);
-                                        free(strtmp);
-                                    }
+                                    status.inet2rf++;
+                                    log_d("INET2RF: %s\n", raw);
                                 }
                             }
                         }
