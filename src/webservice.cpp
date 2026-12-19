@@ -8014,7 +8014,7 @@ void handle_igate(AsyncWebServerRequest *request)
 					String name = request->arg(i);
 					name.trim();
 					name.toUpperCase();
-					strcpy(config.igate_mycall, name.c_str());
+					strlcpy(config.igate_mycall, name.c_str(), sizeof(config.igate_mycall));
 				}
 			}
 			if (request->argName(i) == "igateObject")
@@ -8023,7 +8023,7 @@ void handle_igate(AsyncWebServerRequest *request)
 				{
 					String name = request->arg(i);
 					name.trim();
-					strcpy(config.igate_object, name.c_str());
+					strlcpy(config.igate_object, name.c_str(), sizeof(config.igate_object));
 				}
 				else
 				{
@@ -9083,7 +9083,7 @@ void handle_digi(AsyncWebServerRequest *request)
 					String name = request->arg(i);
 					name.trim();
 					name.toUpperCase();
-					strcpy(config.digi_mycall, name.c_str());
+					strlcpy(config.digi_mycall, name.c_str(), sizeof(config.digi_mycall));
 				}
 			}
 			if (request->argName(i) == "mySSID")
@@ -9903,7 +9903,7 @@ void handle_wx(AsyncWebServerRequest *request)
 				{
 					String name = request->arg(i);
 					name.trim();
-					strcpy(config.wx_object, name.c_str());
+					strlcpy(config.wx_object, name.c_str(), sizeof(config.wx_object));
 				}
 				else
 				{
@@ -9917,7 +9917,7 @@ void handle_wx(AsyncWebServerRequest *request)
 					String name = request->arg(i);
 					name.trim();
 					name.toUpperCase();
-					strcpy(config.wx_mycall, name.c_str());
+					strlcpy(config.wx_mycall, name.c_str(), sizeof(config.wx_mycall));
 				}
 			}
 			if (request->argName(i) == "mySSID")
@@ -10388,7 +10388,7 @@ void handle_tlm(AsyncWebServerRequest *request)
 					String name = request->arg(i);
 					name.trim();
 					name.toUpperCase();
-					strcpy(config.tlm0_mycall, name.c_str());
+					strlcpy(config.tlm0_mycall, name.c_str(), sizeof(config.tlm0_mycall));
 				}
 			}
 			if (request->argName(i) == "mySSID")
@@ -11325,7 +11325,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 					String name = request->arg(i);
 					name.trim();
 					name.toUpperCase();
-					strcpy(config.trk_mycall, name.c_str());
+					strlcpy(config.trk_mycall, name.c_str(), sizeof(config.trk_mycall));
 				}
 			}
 			if (request->argName(i) == "trackerObject")
@@ -11334,7 +11334,7 @@ void handle_tracker(AsyncWebServerRequest *request)
 				{
 					String name = request->arg(i);
 					name.trim();
-					strcpy(config.trk_item, name.c_str());
+					strlcpy(config.trk_item, name.c_str(), sizeof(config.trk_item));
 				}
 				else
 				{
