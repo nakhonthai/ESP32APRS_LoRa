@@ -23,9 +23,8 @@ static SemaphoreHandle_t configMutex()
     return mutex;
 }
 
-// New settings are always staged here first. /default.cfg is only rewritten
-// once the staged file has been written and verified, so a failed write can
-// never leave the device without a usable configuration.
+// Publish only a complete staging file, even if the primary needs repair.
+#define CFG_STAGE_FILE "/last.tmp"
 #define CFG_BACKUP_FILE "/last.cfg"
 
 // A configuration file is only accepted when it is complete: exact size, an
@@ -110,7 +109,7 @@ bool saveConfiguration(const char *filename, const Configuration &config)
     SemaphoreHandle_t cfg_mutex = configMutex();
     if (xSemaphoreTake(cfg_mutex, portMAX_DELAY) == pdTRUE)
     {
-        const char *stage = CFG_BACKUP_FILE;
+        const char *stage = CFG_STAGE_FILE;
         bool saved = false;
 
         // Allocate a temporary JsonDocument
@@ -675,15 +674,21 @@ bool saveConfiguration(const char *filename, const Configuration &config)
         {
             log_d("Failed to write to file %s (%u/%u byte)", stage, (unsigned int)written, (unsigned int)expected);
         }
-        else if (copyConfigFile(stage, filename, expected))
+        else if (!LITTLEFS.rename(stage, CFG_BACKUP_FILE))
+        {
+            log_d("Failed to publish %s", stage);
+        }
+        else if (copyConfigFile(CFG_BACKUP_FILE, filename, expected))
         {
             saved = true;
         }
         else
         {
-            log_d("Failed to update %s, %s kept for recovery", filename, stage);
+            log_d("Failed to update %s, %s kept for recovery", filename, CFG_BACKUP_FILE);
         }
 
+        if (!saved && LITTLEFS.exists(stage))
+            LITTLEFS.remove(stage);
         xSemaphoreGive(cfg_mutex);
         return saved;
     }
@@ -724,7 +729,7 @@ static bool loadConfigFile(const char *filename, Configuration &config, size_t &
         config.tx_timeslot = doc["txTimeSlot"] | 2000;
         config.synctime = doc["syncTime"];
         config.timeZone = doc["timeZone"];
-        strlcpy(config.ntp_host, doc["ntpHost"], sizeof(config.ntp_host));
+        strlcpy(config.ntp_host, doc["ntpHost"] | "", sizeof(config.ntp_host));
         config.wifi_mode = doc["WiFiMode"];
         config.wifi_power = doc["WiFiPwr"];
         config.wifi_ap_ch = doc["WiFiAPCH"];
