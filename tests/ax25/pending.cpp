@@ -74,6 +74,22 @@ bool runPendingTests()
     CHECK(ctx.hook == nullptr && !ax25_stateTx);
     CHECK(rx_getchar() == EOF);
     CHECK(tx_getchar() == 'A' && tx_getchar() == EOF);
+    // Start a full frame at the last physical slot and reset RX on wrap.
+    extern FIFOBuffer txFifo;
+    CHECK(txFifo.end - txFifo.begin == 349);
+    while (txFifo.tail != txFifo.end)
+    {
+        tx_putchar('B');
+        CHECK(tx_getchar() == 'B');
+    }
+    for (int i = 0; i < txLen; ++i)
+        tx_putchar(expected[i]);
+    CHECK(txFifo.tail == txFifo.begin + txLen - 1);
+    ax25_init(&ctx, onReceive);
+    for (int i = 0; i < txLen; ++i)
+        CHECK(tx_getchar() == expected[i]);
+    CHECK(tx_getchar() == EOF);
+    ax25_stateTx = false;
     return true;
 }
 
