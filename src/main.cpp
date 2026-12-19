@@ -4837,6 +4837,23 @@ bool pkgTxSend()
     return true;
 }
 
+uint8_t *packetData;
+// Called by the AX.25 decoder in task context.
+void aprs_msg_callback(struct AX25Msg *msg)
+{
+    rxPkgType pkg;
+    pkg.rf = {rfch, rssi, snr, freqErr};
+    pkg.annotate = afskSync;
+    pkg.msg = *msg;
+    // A single nonblocking send owns the copy or drops the newest frame.
+    if (rxQueue && xQueueSend(rxQueue, &pkg, 0) == pdPASS)
+        status.rxCount++;
+    else
+        status.dropCount++;
+    status.allCount++;
+    // igateTLM.RX++;
+}
+
 // Expand the tracker's optional report requests in taskAPRS. Use the
 // dequeued copy as scratch and keep the complete input if any field fails.
 static void prepareRxMessage(AX25Msg &out, rxPkgType &packet)
@@ -4880,23 +4897,6 @@ static void prepareRxMessage(AX25Msg &out, rxPkgType &packet)
         memcpy(out.info, msg.info, msg.len + 1);
         out.len = msg.len;
     }
-}
-
-uint8_t *packetData;
-// ฟังชั่นถูกเรียกมาจาก ax25_decode
-void aprs_msg_callback(struct AX25Msg *msg)
-{
-    rxPkgType pkg;
-    pkg.rf = {rfch, rssi, snr, freqErr};
-    pkg.annotate = afskSync;
-    pkg.msg = *msg;
-    // A single nonblocking send owns the copy or drops the newest frame.
-    if (rxQueue && xQueueSend(rxQueue, &pkg, 0) == pdPASS)
-        status.rxCount++;
-    else
-        status.dropCount++;
-    status.allCount++;
-    // igateTLM.RX++;
 }
 
 void printTime()
