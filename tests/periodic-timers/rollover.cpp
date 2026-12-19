@@ -13,11 +13,36 @@ static void checkInterval(uint32_t start, uint32_t interval)
     assert(timer.due(start + interval + 1));
 }
 
+// Advance a 64-bit reference clock across three full 32-bit wraps.
+// Check the instant before each deadline and restart from the actual wakeup.
+static void checkLongRun(uint32_t interval)
+{
+    MillisTimer timer;
+    constexpr uint64_t duration = 180ULL * 86400000;
+    uint64_t started = 0;
+    unsigned count = 0;
+    timer.restart(0, interval);
+    while (started + interval <= duration)
+    {
+        const uint64_t deadline = started + interval;
+        const uint64_t wakeup = deadline + count % 37;
+        assert(!timer.due(static_cast<uint32_t>(deadline - 1)));
+        assert(timer.due(static_cast<uint32_t>(wakeup)));
+        timer.restart(static_cast<uint32_t>(wakeup), interval);
+        assert(!timer.due(static_cast<uint32_t>(wakeup)));
+        ++count;
+        started = wakeup;
+    }
+    assert(started <= duration && started + interval > duration);
+    printf("180 days, interval %u ms: %u restarts\n", interval, count);
+}
+
 int main()
 {
     const uint32_t intervals[] = {2000, 5000, 10000, 60000, 86400000};
     for (uint32_t interval : intervals)
     {
+        checkLongRun(interval);
         checkInterval(0, interval);
         checkInterval(0x80000000u - interval / 2, interval);
         checkInterval(0u - interval, interval); // Expire exactly at zero.
