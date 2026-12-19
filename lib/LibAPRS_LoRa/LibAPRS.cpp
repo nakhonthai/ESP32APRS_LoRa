@@ -110,7 +110,7 @@ unsigned long rxTimeout = 0;
 
 #define MAX_RFBUFF 255
 
-uint8_t *rxBuff = NULL;
+static uint8_t rxBuff[MAX_RFBUFF];
 int rxBuffLen = 0;
 bool flagGetFifo = false;
 uint8_t *txBufPtr;
@@ -122,7 +122,7 @@ bool flagAddFifo = false;
 bool received1 = false;
 bool eInterrupt1 = true;
 bool noisyInterrupt1 = false;
-uint8_t *rx1Buff = NULL;
+static uint8_t rx1Buff[MAX_RFBUFF];
 int rx1BuffLen = 0;
 bool flagGetFifo1 = false;
 bool flagAddFifo1 = false;
@@ -333,21 +333,10 @@ void startRx()
 {
     received = false;
     flagGetFifo = false;
-
-    // if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
-    //{
-    if (rxBuff == NULL)
-    {
-        rxBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-        memset(rxBuff, 0, MAX_RFBUFF);
-        rxBuffLen = 0;
-    }
-    else
-    {
-        memset(rxBuff, 0, MAX_RFBUFF);
-        rxBuffLen = 0;
-    }
-    //}
+    rxBuffLen = 0;
+    // LoRa and AIS read into a separate packet buffer.
+    if (config.rf_mode == RF_MODE_G3RUH || config.rf_mode == RF_MODE_GFSK)
+        memset(rxBuff, 0, sizeof(rxBuff));
 
     if (config.rf_mode == RF_MODE_G3RUH)
     {
@@ -487,18 +476,10 @@ void startRx1()
 {
     received1 = false;
     flagGetFifo1 = false;
-
-    if (rx1Buff == NULL)
-    {
-        rx1Buff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-        memset(rx1Buff, 0, MAX_RFBUFF);
-        rx1BuffLen = 0;
-    }
-    else
-    {
-        memset(rx1Buff, 0, MAX_RFBUFF);
-        rx1BuffLen = 0;
-    }
+    rx1BuffLen = 0;
+    // LoRa and AIS read into a separate packet buffer.
+    if (config.rf1_mode == RF_MODE_G3RUH || config.rf1_mode == RF_MODE_GFSK)
+        memset(rx1Buff, 0, sizeof(rx1Buff));
 
     if (config.rf1_mode == RF_MODE_G3RUH)
     {
@@ -581,7 +562,7 @@ void taskADDFifo1(void *pvParameters)
             if (flagGetFifo1)
             {
                 RadioLock guard(fifoMutex);
-                if (!flagGetFifo1 || !radioHal1 || !rx1Buff)
+                if (!flagGetFifo1 || !radioHal1)
                 {
                     flagGetFifo1 = false;
                     continue;
@@ -837,12 +818,6 @@ bool APRS_init(Configuration *cfg)
             if (config.rf_type == RF_SX1272 || config.rf_type == RF_SX1273 || config.rf_type == RF_SX1276 || config.rf_type == RF_SX1278 || config.rf_type == RF_SX1279)
             {
 
-                if (rxBuff == NULL)
-                {
-                    rxBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    memset(rxBuff, 0, MAX_RFBUFF);
-                    rxBuffLen = 0;
-                }
                 if (useFifo)
                 { // Use DIO1 pin connected for fifo interrupt
                     if (fifoTaskHandle == NULL)
@@ -1018,12 +993,6 @@ bool APRS_init2(Configuration *cfg)
             if (config.rf1_type == RF_SX1272 || config.rf1_type == RF_SX1273 || config.rf1_type == RF_SX1276 || config.rf1_type == RF_SX1278 || config.rf1_type == RF_SX1279)
             {
 
-                if (rx1Buff == NULL)
-                {
-                    rx1Buff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
-                    memset(rx1Buff, 0, MAX_RFBUFF);
-                    rx1BuffLen = 0;
-                }
                 if (useFifo)
                 { // Use DIO1 pin connected for fifo interrupt
                     if (fifoTaskHandle1 == NULL)
@@ -1266,7 +1235,7 @@ void taskADDFifo(void *pvParameters)
             if (flagGetFifo)
             {
                 RadioLock guard(fifoMutex);
-                if (!flagGetFifo || !radioHal || !rxBuff)
+                if (!flagGetFifo || !radioHal)
                 {
                     flagGetFifo = false;
                     continue;
@@ -1360,7 +1329,7 @@ bool APRS_poll(void)
                     state = RADIOLIB_ERR_NULL_POINTER;
                     if (outputBuff)
                     {
-                        if ((config.rf_dio1_gpio < 0) || config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf_type, config.rf_mode, config.rf_dio1_gpio))
                         {
                             radioRecvStatus();
                             numBytes = radioHal->getPacketLength();
@@ -1473,7 +1442,7 @@ bool APRS_poll(void)
                     uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
                     if (outputBuff)
                     {
-                        if ((config.rf_dio1_gpio < 0) || config.rf_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf_type == RF_SX1268 || config.rf_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf_type, config.rf_mode, config.rf_dio1_gpio))
                         {
                             radioRecvStatus();
                             numBytes = radioHal->getPacketLength();
@@ -1905,7 +1874,7 @@ bool APRS_poll(void)
                     state = RADIOLIB_ERR_NULL_POINTER;
                     if (outputBuff)
                     {
-                        if ((config.rf1_dio1_gpio < 0) || config.rf1_type == RF_SX1261 || config.rf_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio))
                         {
                             radioRecvStatus1();
                             numBytes = radioHal1->getPacketLength();
@@ -2018,7 +1987,7 @@ bool APRS_poll(void)
                     uint8_t *outputBuff = (uint8_t *)calloc(MAX_RFBUFF, sizeof(uint8_t));
                     if (outputBuff)
                     {
-                        if ((config.rf1_dio1_gpio < 0) || config.rf1_type == RF_SX1261 || config.rf1_type == RF_SX1262 || config.rf1_type == RF_SX1268 || config.rf1_type == RF_SX126x)
+                        if (!RadioSlot::usesFifo(config.rf1_type, config.rf1_mode, config.rf1_dio1_gpio))
                         {
                             radioRecvStatus1();
                             numBytes = radioHal1->getPacketLength();
