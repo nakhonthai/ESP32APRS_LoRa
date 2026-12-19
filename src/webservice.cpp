@@ -1103,7 +1103,9 @@ void handle_symbol(AsyncWebServerRequest *request)
 			{
 				if (isValidNumber(request->arg(i)))
 				{
-					sel = request->arg(i).toInt();
+					// The tracker has three selectors: default, moving and stopped.
+					const int selected = request->arg(i).toInt();
+					sel = selected >= 0 && selected <= 2 ? selected : -1;
 				}
 			}
 		}
@@ -1148,11 +1150,15 @@ void handle_symbol(AsyncWebServerRequest *request)
 		strcat(web, "</tr>");
 		strcat(web, "</table>\n");
 		size_t len = strlen(web);
-		AsyncWebServerResponse *response = request->beginResponse_P(200, String(F("text/html")), (const uint8_t *)web, len);
+		// Transfer ownership until the response completes or the client disconnects.
+		AsyncWebServerResponse *response = beginHtmlResponse(request, web, len);
 		response->addHeader("Symbol", "content");
 		response->addHeader("Cache-Control", "no-cache");
 		request->send(response);
-		free(web);
+	}
+	else
+	{
+		request->send(503, "text/html", "<h3>Device busy, please reload</h3>");
 	}
 }
 
