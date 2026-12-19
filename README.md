@@ -110,10 +110,23 @@ this order, so the newer environments use the framework's own PPP library
 to match its `esp_modem` API. Keep the 3.1.3 copy outside `lib/` so it does
 not override the framework library in those builds.
 
-When adding a PPP environment on 3.1.3, include `symlink://lib_extra/PPP`
-in its `lib_deps`. Check the PPP version in the PlatformIO dependency graph
-when changing the platform. `PPPOS_Start()` also keeps a 30 second minimum
-interval between restarts so the modem and the event task have time to settle.
+When adding a PPP environment on Arduino-ESP32 3.1.3, include
+`symlink://lib_extra/PPP` in its `lib_deps`. The other PPP environments
+use pioarduino 55.03.36 (Arduino-ESP32 3.3.6).
+The `stable` URL can resolve to a different core on a fresh install.
+When upgrading, check the modem API and the teardown order again.
+`PPPOS_Start()` also keeps a 30 second minimum interval between restarts.
+
+Run `python3 tests/ppp/check.py` to check the resolved PlatformIO configuration.
+After a build, pass the environment name to check the actual header, source
+and linker map. For example, run these commands from the project root.
+
+```sh
+pio run -e lora-tracker
+python3 tests/ppp/check.py lora-tracker
+pio run -e t_beam_s3_1w
+python3 tests/ppp/check.py t_beam_s3_1w
+```
 
 ## Reducing firmware size (optional)
 
