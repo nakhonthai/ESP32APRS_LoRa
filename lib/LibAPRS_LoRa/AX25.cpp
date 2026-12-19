@@ -793,14 +793,11 @@ void convPath(ax25header *hdr, char *txt, unsigned int size)
     }
     else
     {
-        if(size > 6)
-            size = 6;
+        // Limit only the callsign copy. The repeat marker can be byte seven.
+        const unsigned int callLen = size < 6 ? size : 6;
         p = strpos(txt, ' ');
-        if(p > 0 && p < size)
-            hdr->ssidChar = true;
-        else
-            hdr->ssidChar = false;
-        for (i = 0; i < size; i++)
+        hdr->ssidChar = p > 0 && p < callLen;
+        for (i = 0; i < callLen; i++)
         { // Get CallSign/Path
             if (txt[i] == '*')
                 break;

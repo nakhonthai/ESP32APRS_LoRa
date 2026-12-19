@@ -6984,7 +6984,7 @@ int packet2Raw(String &tnc2, AX25Msg &Packet)
             tnc2 += "*";
     }
     tnc2 += String(F(":"));
-    tnc2 += String((const char *)Packet.info, Packet.len + 1);
+    tnc2.concat((const char *)Packet.info, Packet.len);
 
     return tnc2.length();
 }

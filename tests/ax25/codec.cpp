@@ -53,6 +53,17 @@ bool runAx25Tests()
     CHECK(checkFrame("N0CALL-15>APRS:>On air", 28));
     CHECK(checkFrame("HS5TQA-1>APRS,WIDE1-1:>On air", 35));
 
+    // Independent UI frame from pyham-ax25 1.0.3 (legacy C bits), FCS
+    // from crccheck 1.3.1 CRC-16/IBM-SDLC, then LSB-first HDLC stuffing.
+    // The H bit is in the first repeater SSID octet, after all six letters.
+    static const uint8_t repeated[] = {
+        0x7e, 0x82, 0xa0, 0xa4, 0xa6, 0x40, 0x40, 0x60, 0xae, 0x62, 0x82, 0xae,
+        0x40, 0x40, 0x60, 0x90, 0xa6, 0x60, 0x82, 0x84, 0x86, 0xe0, 0xae, 0x92,
+        0x88, 0x8a, 0x64, 0x40, 0x63, 0x03, 0xf0, 0x3e, 0x9e, 0xdc, 0x40, 0xc2,
+        0xd2, 0xe4, 0x98, 0x9b, 0xfc, 0xfc
+    };
+    CHECK(checkFrame("W1AW>APRS,HS0ABC*,WIDE2-1:>On air", sizeof(repeated), repeated));
+
     char line[300] = "W1AW>APRS:>";
     const size_t prefix = strlen(line);
     memset(line + prefix, 'A', 234);
