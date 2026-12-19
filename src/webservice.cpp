@@ -2307,6 +2307,12 @@ void handle_radio(AsyncWebServerRequest *request)
 #endif
 	if (request->hasArg("commitRadio"))
 	{
+		auto radioLock = APRS_tryRadioConfig();
+		if (!radioLock || ax25_stateTx)
+		{
+			request->send(200, "text/html", "FAIL_RF1");
+			return;
+		}
 		for (uint8_t i = 0; i < request->args(); i++)
 		{
 			// Serial.print("SERVER ARGS ");
@@ -2536,7 +2542,9 @@ void handle_radio(AsyncWebServerRequest *request)
 		config.rf_cad = cadEnable;
 
 		String html = "OK";
-		if (APRS_init(&config))
+		const bool initialized = APRS_init(&config);
+		radioLock.unlock();
+		if (initialized)
 		{
 			html = "OK_RF1";
 			saveConfiguration("/default.cfg", config);
@@ -2550,6 +2558,12 @@ void handle_radio(AsyncWebServerRequest *request)
 #ifdef RF2
 	else if (request->hasArg("commitRadio1"))
 	{
+		auto radioLock = APRS_tryRadioConfig();
+		if (!radioLock || APRS_rf2TxBusy())
+		{
+			request->send(200, "text/html", "FAIL_RF2");
+			return;
+		}
 		for (uint8_t i = 0; i < request->args(); i++)
 		{
 			if (request->argName(i) == "radioEnable1")
@@ -2761,7 +2775,9 @@ void handle_radio(AsyncWebServerRequest *request)
 		config.rf1_rx_boost = rxBoost1;
 		config.rf1_cad = cadEnable1;
 		String html = "";
-		if (APRS_init2(&config))
+		const bool initialized = APRS_init2(&config);
+		radioLock.unlock();
+		if (initialized)
 		{
 			html = "OK_RF2";
 			saveConfiguration("/default.cfg", config);

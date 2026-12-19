@@ -43,10 +43,12 @@ public:
 template <typename T>
 class RadioHal : public IRadioHal {
 public:
-  RadioHal(Module* mod)
-  {
-    radio = new T(mod);
-  }
+  RadioHal(SPIClass &spi, int8_t cs, int8_t irq, int8_t reset, int8_t gpio)
+    : hal(spi, SPISettings(2000000, MSBFIRST, SPI_MODE0)),
+      module(&hal, cs, irq, reset, gpio), chip(&module), radio(&chip) {}
+
+  RadioHal(const RadioHal &) = delete;
+  RadioHal &operator=(const RadioHal &) = delete;
 
   int16_t begin(float freq, float bw, uint8_t sf, uint8_t cr, uint8_t syncWord, int8_t power, uint16_t preambleLength, uint8_t gain, float tcxoVoltage);
   int16_t begin();
@@ -153,7 +155,12 @@ public:
 
 
 private:
-  T* radio;
+  // Each object borrows the preceding member. The SPI overload of Module
+  // would allocate a separate ArduinoHal with no matching release.
+  ArduinoHal hal;
+  Module module;
+  T chip;
+  T *const radio;
 };
 
 

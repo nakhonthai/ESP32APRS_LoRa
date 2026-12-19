@@ -4,6 +4,8 @@
 
 #include <Arduino.h>
 #include <stdint.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <stdbool.h>
 
 #include "FIFO.h"
@@ -13,6 +15,25 @@
 
 #include "../../include/config.h"
 
+// Hold this lock from the first web config write through driver setup.
+class RadioLock {
+    SemaphoreHandle_t held;
+public:
+    explicit RadioLock(SemaphoreHandle_t mutex, TickType_t wait = portMAX_DELAY)
+        : held(xSemaphoreTakeRecursive(mutex, wait) == pdTRUE ? mutex : nullptr) {}
+    RadioLock(const RadioLock &) = delete;
+    RadioLock &operator=(const RadioLock &) = delete;
+    ~RadioLock() { unlock(); }
+    explicit operator bool() const { return held != nullptr; }
+    void unlock() {
+        if (held) {
+            xSemaphoreGiveRecursive(held);
+            held = nullptr;
+        }
+    }
+};
+
+RadioLock APRS_tryRadioConfig();
 bool APRS_init(Configuration *cfg);
 #ifdef RF2
 bool APRS_init2(Configuration *cfg);
