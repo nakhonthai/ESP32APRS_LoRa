@@ -248,6 +248,7 @@ typedef struct rxPkgStruct
 {
 	AX25Msg msg;
 	rfRxInfoType rf;
+	bool annotate;
 } rxPkgType;
 
 typedef struct

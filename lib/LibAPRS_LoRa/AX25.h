@@ -70,7 +70,7 @@ typedef struct AX25Msg {
     uint8_t  rpt_flags;
     uint16_t ctrl;
     uint8_t  pid;
-    uint8_t info[AX25_MAX_INFO_LEN];
+    uint8_t info[AX25_MAX_INFO_LEN + 1]; // Local text terminator, never part of the wire length.
     size_t len;
 } AX25Msg;
 
