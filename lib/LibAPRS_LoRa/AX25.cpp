@@ -602,12 +602,10 @@ void ax25_decode(AX25Ctx *ctx)
     // msg.info[msg.len]=0;
     // msg.info = buf;
 
+    // RF and KISS decode in task context. The hook may allocate and use
+    // FreeRTOS queues, so it must run with the caller's interrupts enabled.
     if (ctx->hook)
-    {
-        cli();
         ctx->hook(&msg);
-        sei();
-    }
 }
 
 void ax25_poll(AX25Ctx *ctx)

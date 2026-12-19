@@ -8,6 +8,7 @@
 */
 
 #include <Arduino.h>
+#include <freertos/queue.h>
 #include <esp_task_wdt.h>
 #include "main.h"
 #include <LibAPRSesp.h>
@@ -464,7 +465,7 @@ long timeNetwork, timeAprs, timeGui;
 
 long autoResetTimeout = 0;
 
-cppQueue PacketBuffer(sizeof(rxPkgType), 5, IMPLEMENTATION); // Instantiate queue
+static QueueHandle_t rxQueue = nullptr;
 #if defined OLED || defined ST7735_160x80
 cppQueue dispBuffer(300, 3, IMPLEMENTATION);
 cppQueue queTxDisp(sizeof(txDisp), 5, IMPLEMENTATION); // Instantiate queue
@@ -4840,7 +4841,9 @@ uint8_t *packetData;
 // ฟังชั่นถูกเรียกมาจาก ax25_decode
 void aprs_msg_callback(struct AX25Msg *msg)
 {
+    // Capture RF metadata before formatting can yield to another task.
     rxPkgType pkg;
+    pkg.rf = {rfch, rssi, snr, freqErr};
     if (afskSync)
     {
 
@@ -4850,7 +4853,7 @@ void aprs_msg_callback(struct AX25Msg *msg)
         if (idx > 0)
         {
             info.remove(idx, 5);
-            info += "[RSSI:" + String(rssi, 1) + "dBm] ";
+            info += "[RSSI:" + String(pkg.rf.rssi, 1) + "dBm] ";
             info.toCharArray((char *)msg->info, info.length(), 0);
             msg->len = info.length() - 1;
         }
@@ -4858,7 +4861,7 @@ void aprs_msg_callback(struct AX25Msg *msg)
         if (idx > 0)
         {
             info.remove(idx, 4);
-            info += "[SNR:" + String(snr, 1) + "dBm] ";
+            info += "[SNR:" + String(pkg.rf.snr, 1) + "dBm] ";
             info.toCharArray((char *)msg->info, info.length(), 0);
             msg->len = info.length() - 1;
         }
@@ -4866,28 +4869,18 @@ void aprs_msg_callback(struct AX25Msg *msg)
         if (idx > 0)
         {
             info.remove(idx, 5);
-            info += "[FREQERR:" + String((int)freqErr) + "Hz] ";
+            info += "[FREQERR:" + String((int)pkg.rf.freqErr) + "Hz] ";
             info.toCharArray((char *)msg->info, info.length(), 0);
             msg->len = info.length() - 1;
         }
         info.clear();
     }
-    memcpy(&pkg.msg, msg, sizeof(AX25Msg));
-    // Captured here, in the receive context, so a later packet from the other
-    // radio cannot change the RF info stored for this frame.
-    pkg.rf.rfch = rfch;
-    pkg.rf.rssi = rssi;
-    pkg.rf.snr = snr;
-    pkg.rf.freqErr = freqErr;
-    if (!PacketBuffer.isFull())
-    {
-        PacketBuffer.push(&pkg); // ใส่แพ็จเก็จจาก TNC ลงคิวบัพเฟอร์
+    pkg.msg = *msg;
+    // A single nonblocking send owns the copy or drops the newest frame.
+    if (rxQueue && xQueueSend(rxQueue, &pkg, 0) == pdPASS)
         status.rxCount++;
-    }
     else
-    {
         status.dropCount++;
-    }
     status.allCount++;
     // igateTLM.RX++;
 }
@@ -5039,6 +5032,14 @@ bool AFSKInitAct = false;
 unsigned long timeTask;
 void setup()
 {
+    // RF polling, serial and Bluetooth KISS can all produce decoded packets.
+    static constexpr UBaseType_t rxDepth = 5;
+    static StaticQueue_t rxControl;
+    static uint8_t rxStorage[rxDepth * sizeof(rxPkgType)];
+    rxQueue = xQueueCreateStatic(rxDepth, sizeof(rxPkgType), rxStorage, &rxControl);
+    if (!rxQueue)
+        log_e("RX packet queue unavailable");
+
     i2c0_mutex = xSemaphoreCreateMutex();
     i2c1_mutex = xSemaphoreCreateMutex();
     // pinMode(19,INPUT);
@@ -9346,7 +9347,6 @@ void taskAPRS(void *pvParameters)
     unsigned long trkSTSInterval = 0;
 
     log_d("Task APRS has been start");
-    PacketBuffer.clean();
 
 #ifdef T_BEAM_S3_BPF
     pinMode(16, OUTPUT);
@@ -9853,12 +9853,9 @@ void taskAPRS(void *pvParameters)
         // LOAD DATA incomming
         bool newIGatePkg = false;
         bool newDigiPkg = false;
-        if (PacketBuffer.getCount() > 0)
+        if (rxPkgType inPkg; rxQueue && xQueueReceive(rxQueue, &inPkg, 0) == pdPASS)
         {
             String tnc2 = "";
-            // นำข้อมูลแพ็จเกจจาก TNC ออกจากคิว
-            rxPkgType inPkg;
-            PacketBuffer.pop(&inPkg);
             incomingPacket = inPkg.msg;
             const rfRxInfoType rxInfo = inPkg.rf;
             packet2Raw(tnc2, incomingPacket);
