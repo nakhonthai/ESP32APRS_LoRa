@@ -13,7 +13,7 @@ struct String : std::string {
     int toInt() const { return std::atoi(c_str()); }
 };
 #define F(x) x
-static bool isValidNumber(const String &s) { return s.find_first_not_of("0123456789") == s.npos; }
+static bool isValidNumber(const String &s) { return s.find_first_of("0123456789") != s.npos; }
 static bool failAllocation;
 static char *live;
 static unsigned releases;
@@ -65,7 +65,7 @@ struct AsyncWebServerRequest {
 
 int main()
 {
-    for (const char *sel : {"", "0", "1", "2"})
+    for (const char *sel : {"", "0", "1", "2", "3"})
     {
         for (bool disconnect : {false, true})
         {
@@ -78,7 +78,18 @@ int main()
             assert(request.status == 200 && response && response->headers == 3);
             const std::string expected(live);
             assert(response->length == expected.size());
-            assert(expected.size() == (*sel ? 21924u : 21540u));
+            const bool tracker = *sel && *sel <= '2';
+            assert(expected.size() == (tracker ? 21924u : 21540u));
+            const std::string prefix = tracker ? std::string(sel) + "," : "";
+            for (int table = 1; table <= 2; ++table)
+            {
+                for (int i = 33; i <= 128; ++i)
+                {
+                    const std::string call = "setValue(" + prefix + std::to_string(i) +
+                                             "," + std::to_string(table) + ");";
+                    assert(expected.find(call) != expected.npos);
+                }
+            }
             uint8_t chunk[137];
             std::string body;
             while (body.size() < response->length)
@@ -102,5 +113,5 @@ int main()
     AsyncWebServerRequest request;
     handle_symbol(&request);
     assert(request.status == 503 && !request.response && !live);
-    puts("Symbol response passed: 4 pages, completion, disconnect and allocation failure");
+    puts("Symbol response passed: 5 selector cases, 192 icons each, completion, disconnect and allocation failure");
 }
