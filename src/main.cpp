@@ -63,6 +63,7 @@
 #endif
 
 #include <time.h>
+#include <algorithm>
 
 #ifdef MQTT
 #include <PubSubClient.h>
@@ -4936,42 +4937,31 @@ uint8_t popGwRaw(uint8_t *raw)
     return size;
 }
 
-boolean APRSConnect()
+static bool APRSConnect()
 {
-    // Serial.println("Connect TCP Server");
-    String login = "";
-    int cnt = 0;
-    uint8_t con = aprsClient.connected();
-    // Serial.println(con);
-    if (con <= 0)
+    if (!aprsClient.connect(config.igate_host, config.aprs_port))
     {
-        if (!aprsClient.connect(config.igate_host, config.aprs_port)) // เชื่อมต่อกับเซิร์ฟเวอร์ TCP
-        {
-            // Serial.print(".");
-            delay(100);
-            cnt++;
-            if (cnt > 50) // วนร้องขอการเชื่อมต่อ 50 ครั้ง ถ้าไม่ได้ให้รีเทิร์นฟังค์ชั่นเป็น False
-                return false;
-        }
-        // ขอเชื่อมต่อกับ aprsc
-        login.clear();
-        if (strlen(config.igate_object) >= 3)
-        {
-            uint16_t passcode = aprsParse.passCode(config.igate_object);
-            login = "user " + String(config.igate_object) + " pass " + String(passcode, DEC) + " vers ESP32APRS_LoRa V" + String(VERSION) + String(VERSION_BUILD) + " filter " + String(config.igate_filter);
-        }
-        else
-        {
-            uint16_t passcode = aprsParse.passCode(config.igate_mycall);
-            if (config.igate_ssid == 0)
-                login = "user " + String(config.igate_mycall) + " pass " + String(passcode, DEC) + " vers ESP32APRS_LoRa V" + String(VERSION) + String(VERSION_BUILD) + " filter " + String(config.igate_filter);
-            else
-                login = "user " + String(config.igate_mycall) + "-" + String(config.igate_ssid) + " pass " + String(passcode, DEC) + " vers ESP32APRS_LoRa V" + String(VERSION) + String(VERSION_BUILD) + " filter " + String(config.igate_filter);
-        }
-        aprsClient.println(login);
-        // Serial.println(login);
-        // Serial.println("Success");
-        delay(500);
+        aprsClient.stop();
+        return false;
+    }
+
+    const bool useObject = strlen(config.igate_object) >= 3;
+    char *call = useObject ? config.igate_object : config.igate_mycall;
+    char suffix[5] = {};
+    if (!useObject && config.igate_ssid)
+        snprintf(suffix, sizeof(suffix), "-%u", (unsigned)config.igate_ssid);
+
+    // Send one complete line. Success here means a local write, not server verification.
+    char login[128];
+    const int len = snprintf(login, sizeof(login),
+                             "user %s%s pass %u vers ESP32APRS_LoRa V%s%s filter %s\r\n",
+                             call, suffix, (unsigned)aprsParse.passCode(call),
+                             VERSION, VERSION_BUILD, config.igate_filter);
+    if (len <= 0 || (size_t)len >= sizeof(login) ||
+        aprsClient.write((const uint8_t *)login, len) != (size_t)len)
+    {
+        aprsClient.stop();
+        return false;
     }
     return true;
 }
@@ -11439,6 +11429,8 @@ void taskNetwork(void *pvParameters)
 
     ax25frame frame;
     char raw[300];
+    uint32_t aprsAttemptMs = 0;
+    uint32_t aprsRetryMs = 0;
     for (;;)
     {
         unsigned long now = millis();
@@ -11662,16 +11654,26 @@ void taskNetwork(void *pvParameters)
 
             if (config.igate_en)
             {
-                if (aprsClient.connected() == false)
+                if (!aprsClient.connected())
                 {
-                    APRSConnect();
-                    if (config.igate_bcn)
+                    if ((uint32_t)(millis() - aprsAttemptMs) >= aprsRetryMs)
                     {
-                        iGatetickInterval = millis() + 10000; // send position after 10sec
+                        const bool loginSent = APRSConnect();
+                        aprsAttemptMs = millis();
+                        // Delay retries without stalling other network services.
+                        // Keep a minimum interval even if the server closes immediately.
+                        aprsRetryMs = (loginSent || !aprsRetryMs)
+                                          ? 5000
+                                          : std::min<uint32_t>(aprsRetryMs * 2, 60000);
+                        if (loginSent && config.igate_bcn)
+                            iGatetickInterval = aprsAttemptMs + 10000;
                     }
                 }
                 else
                 {
+                    if (aprsRetryMs && (uint32_t)(millis() - aprsAttemptMs) >= aprsRetryMs)
+                        aprsRetryMs = 0;
+
                     if (aprsClient.available())
                     {                        
                         pingTimeout = millis() + 300000; // Reset ping timout
