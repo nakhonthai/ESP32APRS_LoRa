@@ -4581,37 +4581,40 @@ int pkgListUpdate(char *call, char *raw, uint16_t type, bool channel, const rfRx
     return i;
 }
 
-// Only taskAPRS consumes or cancels entries. Match the original station
-// and information bytes, since a digipeater may have changed the path.
-static bool pkgTxDuplicate(const AX25Msg &ax25)
-{
-    if (!txQueue || ax25.len > sizeof(ax25.info))
-        return false;
-    char source[12];
-    if (ax25.src.ssid)
-        snprintf(source, sizeof(source), "%s-%u>", ax25.src.call, ax25.src.ssid);
-    else
-        snprintf(source, sizeof(source), "%s>", ax25.src.call);
-    const size_t sourceLen = strlen(source);
+static DigiHistory digiHistory;
 
-    bool cancelled = false;
+// Called by the poll task before it releases the RF1 transmit slot.
+void aprs_tx_callback(bool success)
+{
     xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    digiHistory.finish(success, millis());
+    xSemaphoreGive(txQueueMutex);
+}
+
+// Only taskAPRS consumes or cancels entries. Replace a waiting copy using
+// the updated path, but do not repeat an in-flight or recently sent packet.
+static bool suppressDigi(const AX25Msg &packet, const DigiKey &key)
+{
+    if (!txQueue || !key.length)
+        return true;
+
+    xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+    const bool suppress = digiHistory.suppress(key, millis());
     for (int i = 0; i < PKGTXSIZE; ++i)
     {
         txQueueType &entry = txQueue[i];
-        if (entry.Channel != RF_CHANNEL || !entry.digi || entry.length < sourceLen ||
-            memcmp(entry.Info, source, sourceLen) != 0)
+        if (entry.Channel != RF_CHANNEL || !entry.digi.matches(key))
             continue;
+        // The queued line is still available, so verify all payload bytes too.
         const char *sep = static_cast<const char *>(memchr(entry.Info, ':', entry.length));
-        if (!sep || static_cast<size_t>(entry.Info + entry.length - (sep + 1)) != ax25.len ||
-            memcmp(sep + 1, ax25.info, ax25.len) != 0)
+        if (!sep || static_cast<size_t>(entry.Info + entry.length - (sep + 1)) != packet.len ||
+            memcmp(sep + 1, packet.info, packet.len) != 0)
             continue;
         entry.Channel = 0;
-        cancelled = true;
         break;
     }
     xSemaphoreGive(txQueueMutex);
-    return cancelled;
+    return suppress;
 }
 
 // A slot can be reused as soon as the radio has copied its frame. Keep
@@ -4636,7 +4639,7 @@ static bool txIdle()
     return idle && (!config.rf_en || !ax25_stateTx);
 }
 
-bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, bool digi)
+bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi)
 {
     // Queue consumers also read Info as a NUL-terminated TNC2 line.
     if (len >= sizeof(txQueue[0].Info))
@@ -4669,7 +4672,7 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, bool digi)
             entry.length = len;
             entry.Delay = dly > 0 ? dly : 0;
             entry.timeStamp = millis();
-            entry.digi = digi;
+            entry.digi = digi ? *digi : DigiKey{};
             entry.Channel = Ch;
             nextWrite = (i + 1) % PKGTXSIZE;
             queued = true;
@@ -4682,11 +4685,11 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, bool digi)
     return queued;
 }
 
-static void sendQueuedInternet(const txQueueType &entry)
+static bool sendQueuedInternet(const txQueueType &entry)
 {
     if (config.aprs_port != 24580 && (entry.Info[0] == '0' || entry.Info[0] == '1'))
     {
-        // Only write to UDP after address resolution opened the packet.
+        // Preserve one-shot CB UDP delivery, including DNS failures.
         if (aprsUDP.beginPacket("aprs.nakhonthai.net", 8081))
         {
             char packet[400];
@@ -4701,10 +4704,16 @@ static void sendQueuedInternet(const txQueueType &entry)
     }
     else
     {
-        aprsClient.write(entry.Info, entry.length);
-        aprsClient.write("\r\n");
+        if (aprsClient.write(entry.Info, entry.length) != entry.length ||
+            aprsClient.write("\r\n") != 2)
+        {
+            // Do not append a new line to an incomplete TCP record.
+            aprsClient.stop();
+            return false;
+        }
     }
     log_d("TX->INET: %s", entry.Info);
+    return true;
 }
 
 static void pkgTxSend()
@@ -4743,15 +4752,21 @@ static void pkgTxSend()
         // Preserve RF-first ordering for packets routed to both outputs.
         if ((pending & INET_CHANNEL) && !(pending & RF_CHANNEL) && aprsClient.connected())
         {
-            sendQueuedInternet(entry);
-            pending &= ~INET_CHANNEL;
+            if (sendQueuedInternet(entry))
+                pending &= ~INET_CHANNEL;
         }
         if ((pending & RF_CHANNEL) && !ax25_stateTx &&
             (uint32_t)(millis() - lastRfTxTime) >= config.tx_timeslot)
         {
+            xSemaphoreTake(txQueueMutex, portMAX_DELAY);
+            digiHistory.begin(entry.digi);
+            xSemaphoreGive(txQueueMutex);
             status.txCount++;
             log_d("TX->RF: %s", entry.Info);
             APRS_sendTNC2Pkt((uint8_t *)entry.Info, entry.length);
+            // Encoding may reject the frame before the poll task sees it.
+            if (!ax25_stateTx)
+                aprs_tx_callback(false);
             if (config.trk_en)
                 timeSleep = millis() + 5000;
             pending &= ~RF_CHANNEL;
@@ -10413,9 +10428,9 @@ void taskAPRS(void *pvParameters)
                 // Digi repeater filter
                 if ((type & config.digiFilter))
                 {
-                    // Packet recheck
-                    pkgTxDuplicate(incomingPacket); // Search duplicate in tx and drop packet for renew
-                    int dlyFlag = digiProcess(incomingPacket);
+                    // Capture the original destination before digiProcess edits the SSID.
+                    const DigiKey key = DigiKey::from(incomingPacket);
+                    int dlyFlag = suppressDigi(incomingPacket, key) ? 0 : digiProcess(incomingPacket);
                     if (dlyFlag > 0)
                     {
                         int digiDelay;
@@ -10446,7 +10461,7 @@ void taskAPRS(void *pvParameters)
                         packet2Raw(digiPkg, incomingPacket);
                         log_d("DIGI_REPEAT: %s", digiPkg.c_str());
                         log_d("DIGI delay=%d ms.", digiDelay);
-                        if (pkgTxPush(digiPkg.c_str(), digiPkg.length(), digiDelay, RF_CHANNEL, true))
+                        if (pkgTxPush(digiPkg.c_str(), digiPkg.length(), digiDelay, RF_CHANNEL, &key))
                         {
                             status.digiCount++;
 #if defined OLED || defined ST7735_160x80

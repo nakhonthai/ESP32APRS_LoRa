@@ -2,6 +2,7 @@
 #define PROTOCOL_AX25_H
 
 #include <Arduino.h>
+#include <atomic>
 #include <stdio.h>
 #include <stdbool.h>
 #include "FIFO.h"
@@ -23,7 +24,7 @@
 struct AX25Ctx;     // Forward declarations
 struct AX25Msg;
 
-extern bool ax25_stateTx;
+extern std::atomic<bool> ax25_stateTx;
 extern int transmissionState;
 
 typedef void (*ax25_callback_t)(struct AX25Msg *msg);

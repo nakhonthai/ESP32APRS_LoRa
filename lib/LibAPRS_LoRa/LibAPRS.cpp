@@ -22,6 +22,7 @@ extern statusType status;
 
 AX25Ctx AX25;
 extern void aprs_msg_callback(struct AX25Msg *msg);
+extern void aprs_tx_callback(bool success);
 
 uint8_t chip_type = RF_SX1262;
 
@@ -128,7 +129,7 @@ static size_t tx2PendingLen = 0;
 
 // Non-blocking RF2 transmit state; the TX is started and finished from
 // APRS_poll() so the poll task is never stuck waiting for the radio.
-volatile bool rf2TxActive = false;
+static std::atomic<bool> rf2TxActive{false};
 volatile bool rf2TxDone = false;
 static unsigned long rf2TxStart = 0;
 static unsigned long rf2TxTimeoutMs = 30000;
@@ -1736,9 +1737,9 @@ bool APRS_poll(void)
                     //     radioHal->setCurrentLimit(140);
                     // }
 
+                    bool txSuccess = false;
                     int byteArrLen = 300;
                     uint8_t *byteArr = (uint8_t *)calloc(byteArrLen, sizeof(uint8_t));
-                    memset(byteArr, 0, byteArrLen);
                     if (byteArr)
                     {
                         // Serial.print("TX HEX: ");
@@ -1809,7 +1810,7 @@ bool APRS_poll(void)
                                     // uint8_t syncWordTX[] = {0x1, 0xe, 0x91, 0x6f, 0x5f, 0x43, 0x5a, 0x95};
                                     uint8_t syncWordTX[] = {0xf5, 0xd4, 0xd9, 0x59, 0x7, 0xc2, 0x1, 0x3f};
                                     radioHal->setSyncWord(syncWordTX, 8);
-                                    radioHal->transmit(txBufPtr, i);
+                                    txSuccess = radioHal->transmit(txBufPtr, i) == RADIOLIB_ERR_NONE;
                                     delay(100);
                                     free(txBufPtr);
 
@@ -1860,7 +1861,7 @@ bool APRS_poll(void)
                                 }
                                 uint8_t syncWordTX[] = {0x84, 0xB5, 0x12, 0xAD};
                                 radioHal->setSyncWord(syncWordTX, 4);
-                                radioHal->transmit(txBufPtr, i);
+                                txSuccess = radioHal->transmit(txBufPtr, i) == RADIOLIB_ERR_NONE;
                                 delay(100);
                                 free(txBufPtr);
 
@@ -1886,12 +1887,13 @@ bool APRS_poll(void)
                         }
                         else
                         {                        
-                            radioHal->transmit(byteArr, i);
+                            txSuccess = i > 0 && radioHal->transmit(byteArr, i) == RADIOLIB_ERR_NONE;
                         }
                         free(byteArr);
                         ret = true;
                     }
                     LED_Status(0, 0, 0);
+                    aprs_tx_callback(txSuccess);
                     ax25_stateTx = false;
                     startRx();
                 }

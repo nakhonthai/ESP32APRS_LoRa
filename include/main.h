@@ -21,6 +21,7 @@
 // #include <SPIFFS.h>
 
 #include <AX25.h>
+#include "digi_history.h"
 #include "weather.h"
 // #include "EEPROM.h"
 
@@ -331,7 +332,7 @@ typedef struct Telemetry_struct
 typedef struct txQueue_struct
 {
 	uint8_t Channel; // Pending destinations. Zero means the slot is free.
-	bool digi;
+	DigiKey digi;
 	uint32_t timeStamp;
 	uint32_t Delay;
 	size_t length;
@@ -515,7 +516,7 @@ int tlmListUpdate(struct pbuf_t *aprs, const char *name);
 int packet2Raw(String &tnc2, AX25Msg &Packet);
 //bool waitResponse(String &data, String rsp = "\r\n", uint32_t timeout = 1000);
 //String sendIsAckMsg(String toCallSign, char *msgId);
-bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, bool digi = false);
+bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch, const DigiKey *digi = nullptr);
 //bool pkgTxUpdate(const char *info, int delay);
 void dispWindow(String line, uint8_t mode, bool filter);
 void dispTxWindow(txDisp txs);
