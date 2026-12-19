@@ -580,7 +580,34 @@ TaskHandle_t taskAPRSHandle;
 TaskHandle_t taskAPRSPollHandle;
 TaskHandle_t taskSerialHandle;
 TaskHandle_t taskGPSHandle;
-TaskHandle_t taskSensorHandle;
+TaskHandle_t taskSensorHandle = nullptr;
+
+// Boot and Mode B wake use the same stack, priority and core.
+static void startSensorTask()
+{
+    if (taskSensorHandle)
+        return;
+#ifdef __XTENSA__
+    constexpr int priority = 1, core = 1;
+#else
+    constexpr int priority = 4, core = 0;
+#endif
+    if (xTaskCreatePinnedToCore(taskSensor, "taskSensor", STACK_TASK_SENSOR, nullptr,
+                                priority, &taskSensorHandle, core) != pdPASS)
+    {
+        taskSensorHandle = nullptr;
+        log_e("Failed to create sensor task");
+    }
+}
+
+static void stopSensorTask()
+{
+    if (taskSensorHandle)
+    {
+        vTaskDelete(taskSensorHandle);
+        taskSensorHandle = nullptr;
+    }
+}
 
 unsigned long timerNetwork, timerNetwork_old;
 unsigned long timerAPRS, timerAPRS_old;
@@ -5761,15 +5788,6 @@ void setup()
         0,                  /* Priority of the task */
         &taskNetworkHandle, /* Task handle. */
         1);                 /* Core where the task should run */
-
-    xTaskCreatePinnedToCore(
-        taskSensor,        /* Function to implement the task */
-        "taskSensor",      /* Name of the task */
-        STACK_TASK_SENSOR, /* Stack size in byte (ESP-IDF) */
-        NULL,              /* Task input parameter */
-        1,                 /* Priority of the task */
-        &taskSensorHandle, /* Task handle. */
-        1);                /* Core where the task should run */
 #else
     xTaskCreatePinnedToCore(
         taskNetwork,        /* Function to implement the task */
@@ -5779,16 +5797,8 @@ void setup()
         1,                  /* Priority of the task */
         &taskNetworkHandle, /* Task handle. */
         0);                 /* Core where the task should run */
-
-    xTaskCreatePinnedToCore(
-        taskSensor,        /* Function to implement the task */
-        "taskSensor",      /* Name of the task */
-        STACK_TASK_SENSOR, /* Stack size in byte (ESP-IDF) */
-        NULL,              /* Task input parameter */
-        4,                 /* Priority of the task */
-        &taskSensorHandle, /* Task handle. */
-        0);                /* Core where the task should run */
 #endif
+    startSensorTask();
 
     xTaskCreatePinnedToCore(
         taskAPRSPoll,        /* Function to implement the task */
@@ -7686,7 +7696,8 @@ void loop()
                         save_mode = true;
                         log_d("System to save mode A %d Sec", config.pwr_sleep_interval);
                         StandByTick = millis() + (config.pwr_sleep_interval * 1000);
-                        vTaskSuspend(taskSensorHandle);
+                        if (taskSensorHandle)
+                            vTaskSuspend(taskSensorHandle);
                         // Power OFF
                         PowerOff();
 
@@ -7719,7 +7730,8 @@ void loop()
                         PowerOn();
                         sensorInit(false);
                         delay(100);
-                        vTaskResume(taskSensorHandle);
+                        if (taskSensorHandle)
+                            vTaskResume(taskSensorHandle);
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
                         PMU.enableDC5();
                         PMU.enableALDO1();
@@ -7750,7 +7762,7 @@ void loop()
                         log_d("System to light sleep Mode B %d Sec", config.pwr_sleep_interval);
                         // sleep_timer = millis() + (config.pwr_sleep_interval * 1000);
                         StandByTick = millis() + (config.pwr_sleep_interval * 1000);
-                        vTaskDelete(taskSensorHandle);
+                        stopSensorTask();
                         PowerOff();
                         // adc_power_off();
                         vTaskDelete(taskNetworkHandle);
@@ -7826,7 +7838,6 @@ void loop()
                         PowerOn();
                         sensorInit(false);
                         delay(100);
-                        vTaskResume(taskSensorHandle);
 #ifdef __XTENSA__
                         xTaskCreatePinnedToCore(
                             taskNetwork,        /* Function to implement the task */
@@ -7836,14 +7847,6 @@ void loop()
                             0,                  /* Priority of the task */
                             &taskNetworkHandle, /* Task handle. */
                             1);                 /* Core where the task should run */
-                        xTaskCreatePinnedToCore(
-                            taskSensor,        /* Function to implement the task */
-                            "taskSensor",      /* Name of the task */
-                            STACK_TASK_SENSOR, /* Stack size in byte (ESP-IDF) */
-                            NULL,              /* Task input parameter */
-                            1,                 /* Priority of the task */
-                            &taskSensorHandle, /* Task handle. */
-                            1);                /* Core where the task should run */
 #else
                         xTaskCreatePinnedToCore(
                             taskNetwork,        /* Function to implement the task */
@@ -7853,16 +7856,8 @@ void loop()
                             1,                  /* Priority of the task */
                             &taskNetworkHandle, /* Task handle. */
                             0);                 /* Core where the task should run */
-                        xTaskCreatePinnedToCore(
-                            taskSensor,        /* Function to implement the task */
-                            "taskSensor",      /* Name of the task */
-                            STACK_TASK_SENSOR, /* Stack size in byte (ESP-IDF) */
-                            NULL,              /* Task input parameter */
-                            4,                 /* Priority of the task */
-                            &taskSensorHandle, /* Task handle. */
-                            0);                /* Core where the task should run */
 #endif
-                        // vTaskResume(taskNetworkHandle);
+                        startSensorTask();
 #if defined(T_BEAM_S3_SUPREME) || defined(T_BEAM_S3_BPF) || defined(TTGO_T_Beam_V1_2)
                         PMU.enableDC5();
                         PMU.enableALDO1();
