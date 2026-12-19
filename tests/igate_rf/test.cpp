@@ -140,6 +140,9 @@ int main()
 
     config.igate_ssid = 0;
     check(p, ">hello", "HS1ABC-1>APRS,qAR,HS5TQA:>hello");
+    strcpy(config.igate_mycall, "HS5TEST");
+    check(p, ">hello", "HS1ABC-1>APRS,qAO,HS5TEST:>hello");
+    strcpy(config.igate_mycall, "HS5TQA");
     config.igate_ssid = 16;
     check(p, ">hello");
     char call[10];

@@ -170,7 +170,7 @@ int igateProcess(AX25Msg &packet)
     const bool txMode = config.rf_mode == RF_MODE_LoRa || config.rf_mode == RF_MODE_G3RUH ||
                         config.rf_mode == RF_MODE_GFSK;
     const bool canMessage = !inner && config.inet2rf && (config.inet2rfFilter & FILTER_MESSAGE) &&
-                            config.rf_en && txMode;
+                            config.rf_en && txMode && strlen(config.igate_mycall) <= 6;
     const size_t payloadLen = end - data;
     if (!line.concat(canMessage ? ",qAR," : ",qAO,") || !line.concat(station) ||
         !line.concat(':') || line.length() + payloadLen > maxLine ||
