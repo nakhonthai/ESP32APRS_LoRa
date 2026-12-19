@@ -95,6 +95,7 @@ void ax25_sendRaw(AX25Ctx *ctx, void *_buf, size_t len);
 void ax25_init(AX25Ctx *ctx, ax25_callback_t hook);
 char ax25_encode(ax25frame &frame,char *raw,int size);
 void ax25_decode(AX25Ctx *ctx);
+void ax25_decode_no_fcs(AX25Ctx *ctx);
 //void ax25sendFrame(AX25Ctx *ctx,ax25frame *pkg);
 int hdlcFrame(uint8_t *outbuf, size_t outbuf_len, AX25Ctx *ctx, ax25frame *pkg);
 uint8_t *ax25_putRaw(uint8_t *raw,AX25Ctx *ctx, uint8_t c);

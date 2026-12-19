@@ -71,6 +71,14 @@ ESP32APRS_LoRa is a Internet Gateway(IGate)/Dital Repeater(DiGi)/Tracker/Weather
 8. Click (→) to upload firmware and reboot again
 9. After reboot display monitor and reconfig
 
+## KISS frame format
+
+Serial and Bluetooth KISS data frames normally omit the two AX.25 FCS bytes.
+For a legacy TNC that includes a little-endian FCS, add `-DKISS_RX_WITH_FCS=1`
+to the environment's `build_flags` in `platformio.ini`. This applies to all
+KISS inputs and discards frames whose FCS does not match. KISS output always
+omits the FCS. Run `tests/ax25/run-kiss.sh` on the host to test both modes.
+
 ## RAM usage (internal memory / heap)
 
 Boards built with `-DBOARD_HAS_PSRAM` keep large runtime buffers in PSRAM so

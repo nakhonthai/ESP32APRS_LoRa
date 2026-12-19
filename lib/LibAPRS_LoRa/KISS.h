@@ -3,6 +3,11 @@
 
 #include "AX25.h"
 
+// Standard KISS omits FCS. Set to 1 only for peers that append it on RX.
+#ifndef KISS_RX_WITH_FCS
+#define KISS_RX_WITH_FCS 0
+#endif
+
 #define FEND 0xC0
 #define FESC 0xDB
 #define TFEND 0xDC

@@ -1,7 +1,11 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 #include "KISS.h"
+#if KISS_RX_WITH_FCS
+#include "CRC-CCIT.h"
+#endif
 #include "AX25.h"
 
 extern size_t ctxbufflen;
@@ -56,12 +60,22 @@ void kiss_serial(uint8_t sbyte)
     if (IN_FRAME && sbyte == FEND && command == CMD_DATA)
     {
         IN_FRAME = false;
-        // ax25_sendRaw(&AX25, serialBuffer, frame_len);
-        log_d("[KISS] Received packet! %d Byte", frame_len);
+        ESCAPE = false;
+        // Standard KISS can end in bytes that happen to match an FCS.
+        // Only strip a checksum when the peer explicitly sends one.
+#if KISS_RX_WITH_FCS
+        if (frame_len < AX25_MIN_FRAME_LEN)
+            return;
+        const uint16_t expected = fcs_calc(serialBuffer, frame_len - 2);
+        if (serialBuffer[frame_len - 2] != (expected & 0xff) || serialBuffer[frame_len - 1] != (expected >> 8))
+            return;
+        frame_len -= 2;
+#endif
+        log_d("[KISS] Received packet! %u bytes", (unsigned)frame_len);
         ax25_init(&AX25, aprs_msg_callback);
         AX25.frame_len = frame_len;
         memcpy(AX25.buf, serialBuffer, frame_len);
-        ax25_decode(&AX25);
+        ax25_decode_no_fcs(&AX25);
     }
     else if (sbyte == FEND)
     {

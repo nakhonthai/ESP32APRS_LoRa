@@ -537,11 +537,13 @@ void ax25_init(AX25Ctx *ctx, ax25_callback_t hook)
     ctx->crc_in = ctx->crc_out = CRC_CCIT_INIT_VAL;
 }
 
-void ax25_decode(AX25Ctx *ctx)
+static void decodeFrame(AX25Ctx *ctx, size_t bodyLen)
 {
+    // The shortest UI frame has two addresses, a control byte and a PID.
+    if (bodyLen < AX25_MIN_FRAME_LEN - 2 || bodyLen > sizeof(ctx->buf))
+        return;
+
     AX25Msg msg;
-    ctxbufflen = ctx->frame_len - 2;
-    ctxbuffer = ctx->buf;
     uint8_t *buf = ctx->buf;
 
     memset(msg.dst.call, 0, sizeof(msg.dst.call));
@@ -565,6 +567,8 @@ void ax25_decode(AX25Ctx *ctx)
 
     for (msg.rpt_count = 0; !(*buf++ & 0x01) && (msg.rpt_count < countof(msg.rpt_list)); msg.rpt_count++)
     {
+        if ((size_t)(buf - ctx->buf) + 7 + 2 > bodyLen)
+            return;
         DECODE_CALL(buf, msg.rpt_list[msg.rpt_count].call);
         msg.rpt_list[msg.rpt_count].ssid = (*buf >> 1) & 0x0F;
         AX25_SET_REPEATED(&msg, msg.rpt_count, (*buf & 0x80));
@@ -588,7 +592,7 @@ void ax25_decode(AX25Ctx *ctx)
     }
 
     memset(msg.info, 0, sizeof(msg.info));
-    msg.len = ctx->frame_len - 2 - (buf - ctx->buf);
+    msg.len = bodyLen - (buf - ctx->buf);
     if (msg.len > 0)
     {
         if (msg.len > AX25_MAX_INFO_LEN)
@@ -599,8 +603,9 @@ void ax25_decode(AX25Ctx *ctx)
     {
         msg.len = 0;
     }
-    // msg.info[msg.len]=0;
-    // msg.info = buf;
+    // KISS output carries the same body that was delivered to the callback.
+    ctxbufflen = bodyLen;
+    ctxbuffer = ctx->buf;
 
     if (ctx->hook)
     {
@@ -608,6 +613,17 @@ void ax25_decode(AX25Ctx *ctx)
         ctx->hook(&msg);
         sei();
     }
+}
+
+void ax25_decode(AX25Ctx *ctx)
+{
+    if (ctx->frame_len >= 2 && ctx->frame_len <= sizeof(ctx->buf))
+        decodeFrame(ctx, ctx->frame_len - 2);
+}
+
+void ax25_decode_no_fcs(AX25Ctx *ctx)
+{
+    decodeFrame(ctx, ctx->frame_len);
 }
 
 void ax25_poll(AX25Ctx *ctx)
