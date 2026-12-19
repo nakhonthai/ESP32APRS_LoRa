@@ -47,7 +47,8 @@ typedef struct ax25header_struct{
 
 typedef struct ax25frame_struct{   
     ax25header  header[10];
-    char data[AX25_MAX_INFO_LEN];   
+    char data[AX25_MAX_INFO_LEN + 1];
+    bool truncated;
 }ax25frame;
 
 #define AX25_CALL(str, id) {.call = (str), .ssid = (id) }
@@ -93,7 +94,10 @@ int rx_getchar(void);
 void ax25_poll(AX25Ctx *ctx);
 void ax25_sendRaw(AX25Ctx *ctx, void *_buf, size_t len);
 void ax25_init(AX25Ctx *ctx, ax25_callback_t hook);
-char ax25_encode(ax25frame &frame,char *raw,int size);
+char ax25_encode(ax25frame &frame, const char *raw, int size);
+bool ax25_build_frame(AX25Ctx &ctx, const ax25frame &frame);
+// Return a complete stuffed frame length, or zero. Discard output on failure.
+size_t ax25_encode_tnc2(uint8_t *out, size_t capacity, const char *raw, size_t length);
 void ax25_decode(AX25Ctx *ctx);
 //void ax25sendFrame(AX25Ctx *ctx,ax25frame *pkg);
 int hdlcFrame(uint8_t *outbuf, size_t outbuf_len, AX25Ctx *ctx, ax25frame *pkg);

@@ -404,80 +404,49 @@ int unbit_stuffing(uint8_t *outbuf, size_t outbuf_size, uint8_t *inbuf, size_t i
 }
 
 // Credit from code https://github.com/amedes/ESP32TNC/blob/master/main/fx25.c
-int bit_stuffing(uint8_t *outbuf, size_t outbuf_size, uint8_t *inbuf, size_t inbuf_size)
+// The input is the AX.25 frame including FCS. Only the body is stuffed.
+// A short output buffer must never turn a prefix into a successful frame.
+static size_t bit_stuffing(uint8_t *out, size_t capacity, const uint8_t *body, size_t length)
 {
-    int bit_len = 0;
-    int outbuf_index = 0;
-    uint8_t data = 0;  // data to modem
-    int data_bits = 0; // number of bits
-    int count_ones = 0;
-    bool insert_zero = false;
-    bool do_bitstuffing = true;
-
-    for (int i = 0; i < inbuf_size; i++)
+    if (capacity == 0)
+        return 0;
+    out[0] = HDLC_FLAG;
+    size_t written = 1;
+    uint16_t pending = 0;
+    unsigned bits = 0;
+    unsigned ones = 0;
+    for (size_t i = 0; i <= length; ++i)
     {
-        uint8_t bitq = inbuf[i]; // bit queue
-        int bitq_bits = 8;       // number of bits
-
-        if ((i == 0) || (i == (inbuf_size - 1)))
-            do_bitstuffing = false;
-        else
-            do_bitstuffing = true;
-
-        // bit stuffing
-        while (bitq_bits-- > 0)
+        // Append the closing flag without stuffing its six consecutive ones.
+        const bool closing = i == length;
+        uint8_t byte = closing ? HDLC_FLAG : body[i];
+        for (unsigned j = 0; j < 8; ++j, byte >>= 1)
         {
-            int bit;
-            if (insert_zero)
+            const unsigned bit = byte & 1;
+            pending |= bit << bits++;
+            ones = bit ? ones + 1 : 0;
+            if (!closing && ones == 5)
             {
-                bit = 0;
-                insert_zero = false;
+                ++bits; // Insert a zero, possibly across the byte boundary.
+                ones = 0;
             }
-            else
+            if (bits >= 8)
             {
-                bit = bitq & 1;
-                bitq >>= 1;
-                if (do_bitstuffing)
-                {
-                    if (bit)
-                    { // "one"
-#define BIT_STUFFING_BITS 5
-                        if (++count_ones >= BIT_STUFFING_BITS)
-                        { // insert zero
-                            insert_zero = true;
-                            bitq_bits++;
-                            count_ones = 0;
-                        }
-                    }
-                    else
-                    { // "zero"
-                        count_ones = 0;
-                    }
-                }
+                if (written == capacity)
+                    return 0;
+                out[written++] = pending & 0xff;
+                pending >>= 8;
+                bits -= 8;
             }
-
-            data |= bit << data_bits;
-            if (++data_bits >= 8)
-            { // filled all 8 bits
-                if (outbuf_index < outbuf_size)
-                    outbuf[outbuf_index++] = data;
-                bit_len += data_bits;
-                data = 0;
-                data_bits = 0;
-            }
-        } // while (bitq_bits-- > 0)
-    } // for (i = 0; ..
-
-    if (data_bits > 0)
-    { // there is data to be sent
-        if (outbuf_index < outbuf_size)
-        {
-            outbuf[outbuf_index++] = data | (HDLC_FLAG << data_bits); // padding with AX.25 flag
         }
-        bit_len += data_bits;
     }
-    // return bit_len;
-    return outbuf_index;
+    if (bits)
+    {
+        if (written == capacity)
+            return 0;
+        out[written++] = pending | (HDLC_FLAG << bits);
+    }
+    return written;
 }
 
 void tx_putchar(char c)
@@ -530,8 +499,8 @@ void rx_Fifo_flush()
 
 void ax25_init(AX25Ctx *ctx, ax25_callback_t hook)
 {
-    fifo_init(&rxFifo, rxBuf, sizeof(rxBuf));
-    fifo_init(&txFifo, txBuf, sizeof(txBuf));
+    fifo_init(&rxFifo, rxBuf, countof(rxBuf));
+    fifo_init(&txFifo, txBuf, countof(txBuf));
     memset(ctx, 0, sizeof(*ctx));
     ctx->hook = hook;
     ctx->crc_in = ctx->crc_out = CRC_CCIT_INIT_VAL;
@@ -850,12 +819,11 @@ void convPath(ax25header *hdr, char *txt, unsigned int size)
     hdr->ssid |= 0x60;
 }
 
-char ax25_encode(ax25frame &frame,char *raw, int size)
+char ax25_encode(ax25frame &frame, const char *raw, int size)
 {
     char *token, *ptr;
     int i;
-    unsigned int p, p2, p3,p1;
-    char j;
+    unsigned int p, p2, p3, j;
     // +1 to guarantee null-termination even when raw fills all 'size' bytes
     char txt[size + 1];
     ptr = (char *)&frame;
@@ -868,14 +836,11 @@ char ax25_encode(ax25frame &frame,char *raw, int size)
     {
         // printf("p{:}=%d\r\n",p);
         // Get String APRS
-        memset(&frame.data, 0, sizeof(frame.data));
-        int data_len = size - (int)p - 1;
-        if (data_len > AX25_MAX_INFO_LEN)
-            data_len = AX25_MAX_INFO_LEN;
-        for (i = 0; i < data_len; i++)
-        {
-            frame.data[i] = txt[p + 1 + i];
-        }
+        const size_t data_len = size - p - 1;
+        // APRS-IS also uses this parser for classification. It may inspect a
+        // prefix, but a frame missing any information must never go to RF.
+        frame.truncated = data_len > AX25_MAX_INFO_LEN;
+        memcpy(frame.data, txt + p + 1, frame.truncated ? AX25_MAX_INFO_LEN : data_len);
         
         // if (p2 > 2 && p2 < size)
         // {
@@ -899,16 +864,21 @@ char ax25_encode(ax25frame &frame,char *raw, int size)
                     txt[p3++] = txt[i];
                 }
                 // printf("Path:%s\r\n",txt);
-                token = strtok(txt, ",");
+                char *next = nullptr;
+                token = strtok_r(txt, ",", &next);
                 j = 0;
                 while (token != NULL)
                 {
                     ptr = token;
                     convPath(&frame.header[j + 2], ptr, strlen(ptr));
-                    token = strtok(NULL, ",");
+                    token = strtok_r(NULL, ",", &next);
                     j++;
-                    if (j > 7)
+                    if (j == AX25_MAX_RPT)
+                    {
+                        if (token)
+                            frame.truncated = true;
                         break;
+                    }
                 }
             }
 
@@ -1004,66 +974,66 @@ uint8_t *ax25_putRaw(uint8_t *raw, AX25Ctx *ctx, uint8_t c)
     return raw;
 }
 
+bool ax25_build_frame(AX25Ctx &ctx, const ax25frame &frame)
+{
+    ctx.frame_len = 0;
+    size_t addresses = 0;
+    while (addresses < countof(frame.header) && frame.header[addresses].addr[0])
+        ++addresses;
+    const size_t payload = strnlen(frame.data, sizeof(frame.data));
+    // Seven bytes per address, then control, PID, information and two FCS bytes.
+    if (frame.truncated || addresses < 2 || payload > AX25_MAX_INFO_LEN ||
+        7 * addresses + 4 + payload > sizeof(ctx.buf))
+        return false;
+
+    ctx.crc_out = CRC_CCIT_INIT_VAL;
+    uint8_t *wp = ctx.buf;
+    for (size_t i = 0; i < addresses; ++i)
+    {
+        for (size_t j = 0; j < 6; ++j)
+        {
+            uint8_t c = frame.header[i].addr[j];
+            wp = ax25_putRaw(wp, &ctx, (c ? c : ' ') << 1);
+        }
+        const uint8_t ssid = (frame.header[i].ssid & 0xfe) | (i + 1 == addresses);
+        wp = ax25_putRaw(wp, &ctx, ssid);
+    }
+
+    wp = ax25_putRaw(wp, &ctx, AX25_CTRL_UI);
+    wp = ax25_putRaw(wp, &ctx, AX25_PID_NOLAYER3);
+    for (size_t i = 0; i < payload; ++i)
+        wp = ax25_putRaw(wp, &ctx, frame.data[i]);
+
+    const uint16_t fcs = ctx.crc_out ^ 0xffff;
+    wp = ax25_putRaw(wp, &ctx, fcs & 0xff);
+    wp = ax25_putRaw(wp, &ctx, fcs >> 8);
+    ctx.frame_len = wp - ctx.buf;
+    return true;
+}
+
 int hdlcFrame(uint8_t *outbuf, size_t outbuf_len, AX25Ctx *ctx, ax25frame *pkg)
 {
-    int i, j;
-    uint8_t data = 0;
-    ctx->crc_out = CRC_CCIT_INIT_VAL;
-    // Buffer sized for worst-case: each byte could expand to 2 (ESC + byte) plus 2 flags
-    uint8_t info[AX25_MAX_FRAME_LEN * 2];
-    info[0] = HDLC_FLAG;
-    uint8_t *wp = &info[1]; // write pointer tracks actual bytes written (including ESC bytes)
-
-    for (i = 0; i < 10; i++)
-        pkg->header[i].ssid &= 0xFE; // Clear All END Path
-    // Fix END path
-    for (i = 1; i < 10; i++)
-    {
-        if (pkg->header[i].addr[0] == 0x00)
-        {
-            pkg->header[i - 1].ssid |= 0x01;
-            break;
-        }
-    }
-
-    for (i = 0; i < 10; i++)
-    {
-        if (pkg->header[i].addr[0] == 0)
-            break;
-        for (j = 0; j < 6; j++)
-        {
-            data = (uint8_t)pkg->header[i].addr[j];
-            if (data == 0)
-                data = 0x20;
-            data <<= 1;
-            wp = ax25_putRaw(wp, ctx, data);
-        }
-        wp = ax25_putRaw(wp, ctx, (uint8_t)pkg->header[i].ssid);
-        if (pkg->header[i].ssid & 0x01)
-            break;
-    }
-
-    wp = ax25_putRaw(wp, ctx, AX25_CTRL_UI);      // Control field
-    wp = ax25_putRaw(wp, ctx, AX25_PID_NOLAYER3); // Protocol ID
-
-    for (i = 0; i < strlen(pkg->data); i++)
-    {
-        wp = ax25_putRaw(wp, ctx, (uint8_t)pkg->data[i]);
-    }
-
-    uint8_t crcl = (ctx->crc_out & 0xff) ^ 0xff;
-    uint8_t crch = (ctx->crc_out >> 8) ^ 0xff;
-    wp = ax25_putRaw(wp, ctx, crcl);
-    wp = ax25_putRaw(wp, ctx, crch);
-
-    int idx = (int)(wp - info);
-    memcpy(ctx->buf, &info[1], idx - 1);
-    ctx->frame_len = idx - 1;
-
-    *wp++ = HDLC_FLAG;
-    idx++;
-    int len = bit_stuffing(outbuf, outbuf_len, &info[0], idx);
+    if (!ax25_build_frame(*ctx, *pkg))
+        return 0;
+    const size_t len = bit_stuffing(outbuf, outbuf_len, ctx->buf, ctx->frame_len);
+    if (len == 0)
+        ctx->frame_len = 0;
     return len;
+}
+
+size_t ax25_encode_tnc2(uint8_t *out, size_t capacity, const char *raw, size_t length)
+{
+    // TNC2 addresses contain up to six characters, an SSID and a repeat
+    // marker, plus one separator per address.
+    constexpr size_t maxText = 11 * (2 + AX25_MAX_RPT) + AX25_MAX_INFO_LEN;
+    if (!capacity || length > maxText || memchr(raw, 0, length))
+        return 0;
+    ax25frame frame;
+    if (!ax25_encode(frame, raw, length))
+        return 0;
+    // TX uses its own context so building a packet cannot overwrite RX state.
+    AX25Ctx tx;
+    return hdlcFrame(out, capacity, &tx, &frame);
 }
 
 // int hdlc2ax25(uint8_t *inbuf, size_t inbuf_len, AX25Ctx *ctx)

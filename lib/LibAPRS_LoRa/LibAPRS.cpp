@@ -581,52 +581,60 @@ void taskADDFifo1(void *pvParameters)
 }
 #endif
 
-// void APRS_sendTNC2Pkt(String raw)
+// RF1 prepends these flags in APRS_poll before NRZI and scrambling.
+// RF2 passes the complete packet directly to startTransmit.
+static constexpr size_t G3RUH_TX_FLAGS = 7;
+
+static size_t ax25TxCapacity(uint8_t type, uint8_t mode, bool canRefill, size_t prefix)
+{
+    const bool sx127x = type >= RF_SX1272 && type <= RF_SX1279;
+    const bool fsk = mode == RF_MODE_G3RUH || mode == RF_MODE_GFSK;
+    const size_t limit = sx127x && fsk && !canRefill
+        ? RADIOLIB_SX127X_MAX_PACKET_LENGTH_FSK : MAX_RFBUFF;
+    return limit - prefix;
+}
+
+// Both radios require a complete packet. The FIFO and tx2Enqueue copy it
+// before the caller's buffer goes out of scope.
+static size_t buildRadioPacket(uint8_t *out, const uint8_t *raw, size_t length,
+                               bool ax25, uint8_t type, uint8_t mode, bool secondary)
+{
+    if (ax25)
+    {
+        const bool canRefill = !secondary && config.rf_dio1_gpio > -1 && fifoTaskHandle != nullptr;
+        const size_t prefix = !secondary && mode == RF_MODE_G3RUH ? G3RUH_TX_FLAGS : 0;
+        const size_t capacity = ax25TxCapacity(type, mode, canRefill, prefix);
+        return ax25_encode_tnc2(out, capacity, (const char *)raw, length);
+    }
+    if (mode != RF_MODE_LoRa || length > MAX_RFBUFF - 3)
+        return 0;
+    out[0] = 0x3C;
+    out[1] = 0xff;
+    out[2] = 0x01;
+    memcpy(out + 3, raw, length);
+    return length + 3;
+}
+
 void APRS_sendTNC2Pkt(uint8_t *raw, size_t length)
 {
-    if (config.rf_ax25)
+    if (!config.rf_ax25 && config.rf_mode != RF_MODE_LoRa)
     {
-        ax25frame *frame = (ax25frame *)calloc(1, sizeof(ax25frame));
-        if (frame)
-        {
-            if (ax25_encode(*frame, (char *)raw, length))
-            {
-                size_t max_len = length + 10;
-                uint8_t *hdlc = (uint8_t *)calloc(max_len, sizeof(uint8_t));
-                if (hdlc)
-                {
-                    memset(hdlc, 0, max_len);
-                    int len = hdlcFrame(hdlc, max_len, &AX25, frame);
-                    // for(int i=0;i<len;i++) log_d("[%d]0x%0x",i,frame_ax25[i]);
-                    ax25_sendBuf(hdlc, len);
-                    free(hdlc);
-                }
-            }
-            free(frame);
-            // Serial.println("ax25 send sussesed...");
-        }
+        ax25_sendBuf(raw, length);
+        status.txCount++;
+        return;
     }
-    else
+
+    uint8_t packet[MAX_RFBUFF];
+    const size_t len = buildRadioPacket(packet, raw, length, config.rf_ax25,
+                                        config.rf_type, config.rf_mode, false);
+    if (!len)
     {
-        if (config.rf_mode == RF_MODE_LoRa)
-        {
-            uint8_t *lora = (uint8_t *)calloc(length + 3, sizeof(uint8_t));
-            if (lora)
-            {
-                lora[0] = 0x3C;
-                lora[1] = 0xff;
-                lora[2] = 0x01;
-                for (int i = 0; i < length; i++)
-                    lora[i + 3] = raw[i];
-                ax25_sendBuf(lora, length + 3);
-                free(lora);
-            }
-        }
-        else
-        {
-            ax25_sendBuf(raw, length);
-        }
+        log_w("RF1: cannot encode complete packet (%u bytes)", length);
+        status.dropCount++;
+        return;
     }
+    ax25_sendBuf(packet, len);
+    status.txCount++;
 }
 
 #ifdef RF2
@@ -637,84 +645,35 @@ void APRS_sendTNC2Pkt2(uint8_t *raw, size_t length)
     if (radioHal1 == NULL)
         return;
 
-    uint8_t *frame = NULL;
-    size_t frameLen = 0;
-
-    if (config.rf1_ax25)
+    uint8_t packet[MAX_RFBUFF];
+    const size_t len = buildRadioPacket(packet, raw, length, config.rf1_ax25,
+                                        config.rf1_type, config.rf1_mode, true);
+    if (!len || !tx2Enqueue(packet, len))
     {
-        ax25frame *axm = (ax25frame *)calloc(1, sizeof(ax25frame));
-        if (axm)
-        {
-            if (ax25_encode(*axm, (char *)raw, length))
-            {
-                size_t max_len = length + 16;
-                uint8_t *hdlc = (uint8_t *)calloc(max_len, sizeof(uint8_t));
-                if (hdlc)
-                {
-                    static AX25Ctx ax25Tx2;
-                    int len = hdlcFrame(hdlc, max_len, &ax25Tx2, axm);
-                    if (len > 0)
-                    {
-                        frame = hdlc;
-                        frameLen = len;
-                    }
-                    else
-                    {
-                        free(hdlc);
-                    }
-                }
-            }
-            free(axm);
-        }
-    }
-    else if (config.rf1_mode == RF_MODE_LoRa)
-    {
-        frame = (uint8_t *)calloc(length + 3, sizeof(uint8_t));
-        if (frame)
-        {
-            frame[0] = 0x3C;
-            frame[1] = 0xff;
-            frame[2] = 0x01;
-            memcpy(&frame[3], raw, length);
-            frameLen = length + 3;
-        }
-    }
-    else
-    {
-        log_d("[RF2] TX skipped: only LoRa/AX.25 is supported");
+        log_w("RF2: cannot encode or queue complete packet (%u bytes)", length);
+        status.dropCount++;
         return;
     }
-
-    if (frame == NULL)
-        return;
-
-    if (!tx2Enqueue(frame, frameLen))
-        log_d("[RF2] TX busy, packet dropped");
-    free(frame);
+    status.txCount++;
 }
 #endif
 
 int APRS_getTNC2Pkt(uint8_t *raw, String info)
 {
-    ax25frame frame;
-    // Serial.println(raw);
-    ax25_init(&AX25, aprs_msg_callback);
-    ax25_encode(frame, (char *)info.c_str(), info.length());
-    int sz = hdlcFrame(raw, 250, &AX25, &frame);
-    return sz;
+    return ax25_encode_tnc2(raw, 250, info.c_str(), info.length());
 }
 
 int APRS_getTNC2(String info)
 {
-    uint8_t raw[300];
+    // Local TNC2 reception needs the AX.25 body and FCS, not a stuffed TX packet.
     ax25frame frame;
-    // Serial.println(raw);
+    if (!ax25_encode(frame, info.c_str(), info.length()))
+        return 0;
     ax25_init(&AX25, aprs_msg_callback);
-    ax25_encode(frame, (char *)info.c_str(), info.length());
-    int sz = hdlcFrame(raw, 300, &AX25, &frame);
-    if (sz > 0)
-        ax25_decode(&AX25);
-    return sz;
+    if (!ax25_build_frame(AX25, frame))
+        return 0;
+    ax25_decode(&AX25);
+    return AX25.frame_len;
 }
 
 void APRS_setFreq(float freq)
@@ -1738,7 +1697,7 @@ bool APRS_poll(void)
                         {
                             if (config.rf_mode == RF_MODE_G3RUH)
                             {
-                                if (i < 7)
+                                if (i < G3RUH_TX_FLAGS)
                                 {
                                     byteArr[i] = 0x7E;
                                     continue;

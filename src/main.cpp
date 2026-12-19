@@ -4633,7 +4633,14 @@ int pkgTxCount()
 
 bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch)
 {
-    char *ecs = strstr(info, ">");
+    // Queue consumers also read Info as a NUL-terminated TNC2 line.
+    if (len >= sizeof(txQueue[0].Info))
+    {
+        status.dropCount++;
+        log_w("TX: TNC2 line exceeds queue capacity (%u bytes)", len);
+        return false;
+    }
+    const char *ecs = strstr(info, ">");
     if (ecs == NULL)
         return false;
 #ifdef BOARD_HAS_PSRAM
@@ -4663,8 +4670,6 @@ bool pkgTxPush(const char *info, size_t len, int dly, uint8_t Ch)
     {
         if (txQueue[i].Active == false)
         {
-            if (len > sizeof(txQueue[i].Info))
-                len = sizeof(txQueue[i].Info);
             memset(txQueue[i].Info, 0, sizeof(txQueue[i].Info));
             memcpy(&txQueue[i].Info[0], info, len);
             txQueue[i].length = len;
@@ -4765,8 +4770,7 @@ bool pkgTxSend()
                                     memcpy(info, txQueue[i].Info, txQueue[i].length);
                                     psramBusy = false;
                                     // digitalWrite(config.rf_pwr_gpio, config.rf_power); // RF Power
-                                    status.txCount++;
-                                    log_d("TX->RF: %s", txQueue[i].Info);
+                                    log_d("TX request -> RF: %s", info);
                                     // APRS_sendTNC2Pkt("<\xff\x01"+String(info)); // Send packet to RF
                                     APRS_sendTNC2Pkt((uint8_t *)info, txQueue[i].length);
                                     // igateTLM.TX++;
@@ -4805,8 +4809,7 @@ bool pkgTxSend()
                                 memset(info, 0, txQueue[i].length + 1);
                                 memcpy(info, txQueue[i].Info, txQueue[i].length);
                                 psramBusy = false;
-                                status.txCount++;
-                                log_d("TX->RF2: %s", txQueue[i].Info);
+                                log_d("TX request -> RF2: %s", info);
                                 APRS_sendTNC2Pkt2((uint8_t *)info, txQueue[i].length);
                                 free(info);
                                 txQueue[i].Channel &= ~RF2_CHANNEL;
