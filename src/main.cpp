@@ -63,13 +63,14 @@
 #endif
 
 #include <time.h>
-#include <algorithm>
+#include <atomic>
+#include "aprs_is_session.h"
+#include "igate_identity.h"
 
 #ifdef MQTT
 #include <PubSubClient.h>
 #endif
 
-WiFiClient aprsClient;
 NetworkUDP aprsUDP;
 
 #ifdef APRS_LORA_HT
@@ -388,6 +389,172 @@ extern fs::LITTLEFSFS LITTLEFS;
 
 struct pbuf_t aprs;
 ParseAPRS aprsParse;
+
+// taskNetwork owns the handshake and input. Web changes only request a
+// reset. Serialize complete output lines with disconnect and reconnect.
+class AprsIsLink
+{
+    using Event = AprsIsSession::Event;
+    WiFiClient socket;
+    AprsIsSession session;
+    std::atomic<Event> active{Event::None};
+    std::atomic<bool> stopRequested{false};
+    uint16_t port = 0;
+    char host[sizeof(config.igate_host)] = {};
+    char filter[sizeof(config.igate_filter)] = {};
+    StaticSemaphore_t storage;
+    const SemaphoreHandle_t mutex = xSemaphoreCreateMutexStatic(&storage);
+
+    void close()
+    {
+        active = Event::None;
+        socket.stop();
+        session.failed(millis());
+    }
+
+    Event service()
+    {
+        if (stopRequested || !config.igate_en)
+        {
+            active = Event::None;
+            stopRequested = false;
+            if (!session.offline())
+                close();
+            return Event::None;
+        }
+
+        char call[10] = {};
+        const bool valid = formatIgateCall(call, config.igate_mycall, config.igate_ssid);
+        if (session.offline())
+        {
+            if (session.canConnect(millis()))
+            {
+                port = config.aprs_port;
+                memcpy(host, config.igate_host, sizeof(host));
+                memcpy(filter, config.igate_filter, sizeof(filter));
+                if (!valid || !memchr(host, 0, sizeof(host)) || !memchr(filter, 0, sizeof(filter)) ||
+                    !socket.connect(host, port, 3000))
+                {
+                    close();
+                    return Event::None;
+                }
+                socket.setNoDelay(true);
+                session.connected(millis(), call);
+            }
+            return Event::None;
+        }
+        // AT commands can also change login settings without a web reset.
+        if (!valid || !session.matches(call) || port != config.aprs_port ||
+            strncmp(host, config.igate_host, sizeof(host)) ||
+            strncmp(filter, config.igate_filter, sizeof(filter)) ||
+            !socket.connected() || session.timedOut(millis()))
+        {
+            close();
+            return Event::None;
+        }
+
+        const uint32_t now = millis();
+        // At most one wire line per tick. Never block waiting for a newline.
+        int available = socket.available();
+        for (int i = 0; i < available && i < 512; ++i)
+        {
+            const int c = socket.read();
+            if (c < 0)
+                break;
+            const Event event = session.feed((char)c, now);
+            if (event == Event::None)
+                continue;
+            if (event == Event::Login)
+            {
+                char login[128];
+                const size_t length = session.login(login, aprsParse.passCode(config.igate_mycall),
+                                                    VERSION VERSION_BUILD, filter);
+                if (stopRequested || !length || socket.write((const uint8_t *)login, length) != length)
+                    close();
+            }
+            else if (event == Event::Verified || event == Event::ReadOnly)
+            {
+                active = event;
+            }
+            return event;
+        }
+        return Event::None;
+    }
+
+public:
+    void stop() { stopRequested = true; }
+
+    // Mode B must never delete a task while it owns the client mutex.
+    // Defer sleep to the next check if a socket operation is still running.
+    bool stopNetworkTask(TaskHandle_t &task)
+    {
+        stop();
+        if (xSemaphoreTake(mutex, 0) != pdTRUE)
+            return false;
+        if (task)
+        {
+            vTaskDelete(task);
+            task = nullptr;
+        }
+        close();
+        xSemaphoreGive(mutex);
+        return true;
+    }
+
+    // Existing queue producers use connected() to decide if they can uplink.
+    bool connected() const
+    {
+        return config.igate_en && !stopRequested && active == Event::Verified;
+    }
+
+    bool receiving() const
+    {
+        return config.igate_en && !stopRequested && active != Event::None;
+    }
+
+    Event poll(char (&raw)[300])
+    {
+        if (xSemaphoreTake(mutex, 0) != pdTRUE)
+            return Event::None;
+        Event event = service();
+        if (event == Event::Packet)
+        {
+            const size_t len = strlen(session.data());
+            // Do not feed a clipped line or a suffix into the TNC2 parser.
+            if (len < sizeof(raw))
+                memcpy(raw, session.data(), len + 1);
+            else
+                event = Event::None;
+        }
+        xSemaphoreGive(mutex);
+        return event;
+    }
+
+    bool writeLine(const char *data, size_t len)
+    {
+        if (!len || len > 510 || memchr(data, '\r', len) || memchr(data, '\n', len) ||
+            !connected() || xSemaphoreTake(mutex, pdMS_TO_TICKS(50)) != pdTRUE)
+            return false;
+        bool sent = false;
+        if (connected() && socket.connected())
+        {
+            sent = socket.write((const uint8_t *)data, len) == len &&
+                   socket.write((const uint8_t *)"\r\n", 2) == 2;
+            if (!sent)
+                stop();
+        }
+        xSemaphoreGive(mutex);
+        return sent;
+    }
+
+    bool writeLine(const char *text) { return writeLine(text, strlen(text)); }
+};
+
+static AprsIsLink aprsClient;
+
+bool aprsFeedActive() { return aprsClient.receiving(); }
+bool aprsUplinkActive() { return aprsClient.connected(); }
+void aprsDisconnect() { aprsClient.stop(); }
 
 TinyGPSPlus gps;
 
@@ -4734,8 +4901,8 @@ bool pkgTxSend()
                                 }
                                 else
                                 {
-                                    aprsClient.write(txQueue[i].Info, txQueue[i].length); // Send binary frame packet to APRS-IS (aprsc)
-                                    aprsClient.write("\r\n");                             // Send CR LF the end frame packet
+                                    if (!aprsClient.writeLine(txQueue[i].Info, txQueue[i].length))
+                                        continue;
                                 }
                                 txQueue[i].Channel &= ~INET_CHANNEL;
                                 log_d("TX->INET: %s", txQueue[i].Info);
@@ -4935,35 +5102,6 @@ uint8_t popGwRaw(uint8_t *raw)
     if (gwRaw_count > 0)
         gwRaw_count--;
     return size;
-}
-
-static bool APRSConnect()
-{
-    if (!aprsClient.connect(config.igate_host, config.aprs_port))
-    {
-        aprsClient.stop();
-        return false;
-    }
-
-    const bool useObject = strlen(config.igate_object) >= 3;
-    char *call = useObject ? config.igate_object : config.igate_mycall;
-    char suffix[5] = {};
-    if (!useObject && config.igate_ssid)
-        snprintf(suffix, sizeof(suffix), "-%u", (unsigned)config.igate_ssid);
-
-    // Send one complete line. Success here means a local write, not server verification.
-    char login[128];
-    const int len = snprintf(login, sizeof(login),
-                             "user %s%s pass %u vers ESP32APRS_LoRa V%s%s filter %s\r\n",
-                             call, suffix, (unsigned)aprsParse.passCode(call),
-                             VERSION, VERSION_BUILD, config.igate_filter);
-    if (len <= 0 || (size_t)len >= sizeof(login) ||
-        aprsClient.write((const uint8_t *)login, len) != (size_t)len)
-    {
-        aprsClient.stop();
-        return false;
-    }
-    return true;
 }
 
 long oledSleepTimeout = 0;
@@ -7736,6 +7874,11 @@ void loop()
                     save_act = false;
                     if (!save_mode)
                     {
+                        if (!aprsClient.stopNetworkTask(taskNetworkHandle))
+                        {
+                            save_act = true;
+                            return;
+                        }
                         save_mode = true;
                         log_d("System to light sleep Mode B %d Sec", config.pwr_sleep_interval);
                         // sleep_timer = millis() + (config.pwr_sleep_interval * 1000);
@@ -7743,7 +7886,6 @@ void loop()
                         vTaskDelete(taskSensorHandle);
                         PowerOff();
                         // adc_power_off();
-                        vTaskDelete(taskNetworkHandle);
                         WiFi.disconnect(true); // Disconnect from the network
                         WiFi.persistent(false);
                         WiFi.mode(WIFI_OFF); // Switch WiFi off
@@ -7929,9 +8071,7 @@ void sendIsPkg(char *raw)
     char str[300];
     snprintf(str, sizeof(str), "%s-%d>APE32L%s:%s", config.igate_mycall, config.igate_ssid, VERSION, raw);
     // client.println(str);
-    String tnc2Raw = String(str);
-    if (aprsClient.connected())
-        aprsClient.println(tnc2Raw); // Send packet to Inet
+    aprsClient.writeLine(str);
     if (config.digi_en)
         pkgTxPush(str, strlen(str), 0, RF_CHANNEL);
 }
@@ -7955,9 +8095,7 @@ void sendIsPkgMsg(char *raw)
     else
         snprintf(str, sizeof(str), "%s-%d>APE32L::%s:%s", config.igate_mycall, config.igate_ssid, call, raw);
 
-    String tnc2Raw = String(str);
-    if (aprsClient.connected())
-        aprsClient.println(tnc2Raw); // Send packet to Inet
+    aprsClient.writeLine(str);
     // if (config.tnc && config.tnc_digi)
     //     pkgTxUpdate(str, 0);
     // APRS_sendTNC2Pkt(tnc2Raw); // Send packet to RF
@@ -8064,15 +8202,7 @@ void sendTelemetry_0(char *raw, bool header)
         // free(rawP);
     }
     if (config.tlm0_2inet)
-    { // TLM SEND TO APRS-IS
-
-        if (aprsClient.connected())
-        {
-            // status.txCount++;
-            aprsClient.printf("%s\r\n", str); // Send packet to Inet
-            // pushTxDisp(TXCH_TCP, "TX DIGI POS", sts);
-        }
-    }
+        aprsClient.writeLine(str);
 #endif
 }
 
@@ -8374,7 +8504,7 @@ bool getBits(int ch)
         val = 0;
         break;
     case 5: // APRS-IS Status
-        if (aprsClient.connected())
+        if (aprsClient.receiving())
             val = 1;
         break;
     case 6: // VPN Status
@@ -9160,11 +9290,8 @@ void taskSerial(void *pvParameters)
                     strcpy(rawP, raw.c_str());
                     uint16_t type = pkgType((const char *)rawP);
                     pkgListUpdate(call, rawP, type, 1);
-                    if (config.rf2inet && aprsClient.connected())
+                    if (config.rf2inet && aprsClient.writeLine(rawP))
                     {
-                        // RF->INET
-                        aprsClient.write(&rawP[0], strlen(rawP)); // Send binary frame packet to APRS-IS (aprsc)
-                        aprsClient.write("\r\n");                 // Send CR LF the end frame packet
                         status.rf2inet++;
                         // igateTLM.RF2INET++;
                         // igateTLM.RX++;
@@ -9242,11 +9369,8 @@ void taskSerial(void *pvParameters)
                                 // log_d("HEX: %s",hstr.c_str());
                                 uint16_t type = pkgType((const char *)rawP);
                                 pkgListUpdate(call, rawP, type, 1);
-                                if (config.rf2inet && aprsClient.connected())
+                                if (config.rf2inet && aprsClient.writeLine(rawP))
                                 {
-                                    // RF->INET
-                                    aprsClient.write(&rawP[0], strlen(rawP)); // Send binary frame packet to APRS-IS (aprsc)
-                                    aprsClient.write("\r\n");                 // Send CR LF the end frame packet
                                     status.rf2inet++;
                                     // igateTLM.RF2INET++;
                                     // igateTLM.RX++;
@@ -10248,7 +10372,7 @@ void taskAPRS(void *pvParameters)
         }
 
         // Digi Repeater Process
-        if (config.digi_en || (config.digi_auto && (aprsClient.connected() == false)))
+        if (config.digi_en || (config.digi_auto && !aprsClient.receiving()))
         {
             if (config.digi_sts_interval > 10)
             {
@@ -11429,8 +11553,6 @@ void taskNetwork(void *pvParameters)
 
     ax25frame frame;
     char raw[300];
-    uint32_t aprsAttemptMs = 0;
-    uint32_t aprsRetryMs = 0;
     for (;;)
     {
         unsigned long now = millis();
@@ -11441,6 +11563,14 @@ void taskNetwork(void *pvParameters)
         timerNetwork = micros() - timerNetwork_old;
         vTaskDelay(10 / portTICK_PERIOD_MS);
         timerNetwork_old = micros();
+
+        // Revoke uplink even when the offline path skips the service loop.
+        if (!config.igate_en || (!WiFi.isConnected()
+#ifdef PPPOS
+                                 && !PPP.connected()
+#endif
+                                 ))
+            aprsClient.stop();
 
         // Apply WiFi settings saved from the web UI. A short delay lets the
         // HTTP response reach the browser before a possible reconnect.
@@ -11652,58 +11782,17 @@ void taskNetwork(void *pvParameters)
                 vpnConnected = true;
             }
 
-            if (config.igate_en)
             {
-                if (!aprsClient.connected())
+                const auto event = aprsClient.poll(raw);
+                if (event != AprsIsSession::Event::None)
                 {
-                    if ((uint32_t)(millis() - aprsAttemptMs) >= aprsRetryMs)
+                    pingTimeout = millis() + 300000;
+                    if (event == AprsIsSession::Event::Verified && config.igate_bcn)
+                        iGatetickInterval = millis() + 10000;
+                    if (event == AprsIsSession::Event::Packet)
                     {
-                        const bool loginSent = APRSConnect();
-                        aprsAttemptMs = millis();
-                        // Delay retries without stalling other network services.
-                        // Keep a minimum interval even if the server closes immediately.
-                        aprsRetryMs = (loginSent || !aprsRetryMs)
-                                          ? 5000
-                                          : std::min<uint32_t>(aprsRetryMs * 2, 60000);
-                        if (loginSent && config.igate_bcn)
-                            iGatetickInterval = aprsAttemptMs + 10000;
-                    }
-                }
-                else
-                {
-                    if (aprsRetryMs && (uint32_t)(millis() - aprsAttemptMs) >= aprsRetryMs)
-                        aprsRetryMs = 0;
-
-                    if (aprsClient.available())
-                    {                        
-                        pingTimeout = millis() + 300000; // Reset ping timout
-                        // String raw = aprsClient.readStringUntil('\n'); // อ่านค่าที่ Server ตอบหลับมาทีละบรรทัด
-                        memset(raw, 0, sizeof(raw));
-                        size_t rawSize = aprsClient.readBytesUntil('\n', raw, sizeof(raw) - 1); // อ่านค่าที่ Server ตอบหลับมาทีละบรรทัด
-                        raw[rawSize] = '\0';                                                    // Ensure null termination
+                        const size_t rawSize = strlen(raw);
                         log_d("INET: %s\n", raw);
-
-                        // unsigned int p = strpos(raw, '>');
-                        // int ssidNum=-1;
-                        // char srcCall[15];
-                        // if(p>3 && p<15)
-                        // {
-
-                        //     char ssidChar[5];
-                        //     memset(srcCall, 0, sizeof(srcCall));
-                        //     strncpy(srcCall, raw, p);
-                        //     srcCall[p] = '\0'; // Null-terminate the string
-                        //     char *p1=strchr(srcCall,'-');
-                        //     if(p1!=NULL){
-                        //         strncpy(ssidChar, p1+1, 4);
-                        //         ssidChar[4] = '\0'; // Ensure null termination
-                        //         ssidNum = atoi(ssidChar);
-                        //     }else{
-                        //         *p1=strchr(srcCall,'-');
-                        //         ssidNum=-1;
-                        //     }
-                        // }
-                        // int start_val = raw.indexOf(">", 0); // หาตำแหน่งแรกของ >
                         if (ax25_encode(frame, raw, rawSize) > 0)
                         {
                             if (frame.header[1].ssidChar == true)

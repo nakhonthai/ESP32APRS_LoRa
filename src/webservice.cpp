@@ -947,8 +947,10 @@ void handle_sidebar(AsyncWebServerRequest *request)
 		"<th colspan=\"2\">Network Status</th>\n"
 		"</tr>\n"
 		"<tr>\n");
-	if (aprsClient.connected() == true)
+	if (aprsUplinkActive())
 		strcat(html, "<th style=\"background:#0b0; color:#030; width:50%;border-radius: 10px;border: 2px solid white;\">APRS-IS</th>\n");
+	else if (aprsFeedActive())
+		strcat(html, "<th style=\"background:#fc0;color:#030;\">APRS-IS (RX only)</th>\n");
 	else
 		strcat(html, "<th style=\"background:#606060; color:#b0b0b0;border-radius: 10px;border: 2px solid white;\" aria-disabled=\"true\">APRS-IS</th>\n");
 	if (wireguard_active() == true)
@@ -8305,7 +8307,7 @@ void handle_igate(AsyncWebServerRequest *request)
 			html = "Save config failed.";
 			request->send(501, "text/html", html); // Not Implemented
 		}
-		aprsClient.stop();
+		aprsDisconnect();
 	}
 	else if (request->hasArg("commitIGATEfilter"))
 	{
