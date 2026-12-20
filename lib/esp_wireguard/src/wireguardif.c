@@ -55,7 +55,7 @@
 #define ESP_LOG_INFO 0
 #define ESP_LOG_DEBUG 0
 #define ESP_LOG_VERBOSE 0
-#include "ESP_LOG.h"
+#include "esp_log.h"
 
 #if (!defined(ESP8266) || defined(IDF_VER)) && !defined(LIBRETINY)
 #include <sys/socket.h>
